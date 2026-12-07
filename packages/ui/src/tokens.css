@@ -1,0 +1,104 @@
+/*
+ * Design tokens – the only place where colours, spacing, radii and typography
+ * are defined. A different visual design replaces this file (and, if wanted,
+ * icons.tsx and branding.ts) without touching any browser logic.
+ */
+:root {
+  color-scheme: light dark;
+
+  --font-ui: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', 'Noto Sans', sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', 'SF Mono', 'DejaVu Sans Mono', monospace;
+  --text-xs: 11px;
+  --text-sm: 12px;
+  --text-md: 13px;
+  --text-lg: 15px;
+  --text-xl: 20px;
+  --text-2xl: 28px;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+
+  --radius-sm: 4px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --radius-pill: 999px;
+
+  --tabstrip-height: 40px;
+  --toolbar-height: 42px;
+  --bar-height: 32px;
+
+  /* light theme */
+  --c-frame: #e7e7eb;
+  --c-surface: #f7f7f9;
+  --c-surface-raised: #ffffff;
+  --c-surface-sunken: #ececf0;
+  --c-hover: rgba(0, 0, 0, 0.06);
+  --c-active: rgba(0, 0, 0, 0.1);
+  --c-border: #d4d4da;
+  --c-border-strong: #b9b9c2;
+  --c-text: #1b1b1f;
+  --c-text-muted: #5d5d68;
+  --c-text-faint: #8a8a96;
+  --c-accent: #12824c;
+  --c-accent-text: #ffffff;
+  --c-accent-soft: rgba(18, 130, 76, 0.12);
+  --c-warning: #a35a00;
+  --c-warning-soft: rgba(196, 122, 0, 0.14);
+  --c-danger: #c02626;
+  --c-danger-soft: rgba(192, 38, 38, 0.12);
+  --c-focus: #1a6fd6;
+  --shadow-popup: 0 8px 28px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.12);
+
+  --g-grey: #6f6f7b; --g-blue: #2b6fd6; --g-red: #cc3a3a; --g-yellow: #b08400;
+  --g-green: #1d8a4f; --g-pink: #c2418c; --g-purple: #7a4fd0; --g-cyan: #14869a;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --c-frame: #1c1c1f;
+    --c-surface: #26262a;
+    --c-surface-raised: #2f2f34;
+    --c-surface-sunken: #1f1f23;
+    --c-hover: rgba(255, 255, 255, 0.08);
+    --c-active: rgba(255, 255, 255, 0.14);
+    --c-border: #3b3b42;
+    --c-border-strong: #55555f;
+    --c-text: #f2f2f4;
+    --c-text-muted: #b4b4bf;
+    --c-text-faint: #85858f;
+    --c-accent: #2fc27a;
+    --c-accent-text: #06210f;
+    --c-accent-soft: rgba(47, 194, 122, 0.16);
+    --c-warning: #f0a53a;
+    --c-warning-soft: rgba(240, 165, 58, 0.16);
+    --c-danger: #ff6b6b;
+    --c-danger-soft: rgba(255, 107, 107, 0.16);
+    --c-focus: #6aa8ff;
+    --shadow-popup: 0 10px 32px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
+    --g-grey: #9a9aa6; --g-blue: #6aa8ff; --g-red: #ff7b7b; --g-yellow: #e2b93b;
+    --g-green: #4fd08e; --g-pink: #f07cc0; --g-purple: #b193ff; --g-cyan: #4cc9dd;
+  }
+}
+
+/* Private windows get a distinct frame so they cannot be confused with normal ones. */
+:root[data-private='true'] {
+  --c-frame: #2a2140;
+  --c-surface: #34294f;
+  --c-surface-raised: #3e3260;
+  --c-surface-sunken: #241c38;
+  --c-hover: rgba(255, 255, 255, 0.1);
+  --c-active: rgba(255, 255, 255, 0.16);
+  --c-border: #4d4070;
+  --c-border-strong: #66578f;
+  --c-text: #f4f1fb;
+  --c-text-muted: #c4bbdc;
+  --c-text-faint: #9a8fb8;
+  --c-accent: #b89cff;
+  --c-accent-text: #1c1233;
+  --c-accent-soft: rgba(184, 156, 255, 0.2);
+  --c-focus: #b89cff;
+}

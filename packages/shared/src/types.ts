@@ -1,0 +1,400 @@
+import type { Settings, SettingsPatch, ProtectionLevel, SiteSettings, SiteSettingKey } from './settings.js';
+import type { SearchEngine } from './search-engines.js';
+
+export type StatCategory = 'ads' | 'trackers' | 'popups' | 'dangerous' | 'httpsUpgrades' | 'paramsStripped';
+export const STAT_CATEGORIES: readonly StatCategory[] = ['ads', 'trackers', 'popups', 'dangerous', 'httpsUpgrades', 'paramsStripped'];
+export type BlockCounts = Record<StatCategory, number>;
+export const emptyCounts = (): BlockCounts => ({ ads: 0, trackers: 0, popups: 0, dangerous: 0, httpsUpgrades: 0, paramsStripped: 0 });
+
+export type ConnectionState = 'secure' | 'insecure' | 'internal' | 'local' | 'none';
+
+export interface TabState {
+  id: number;
+  url: string;
+  title: string;
+  favicon: string | null;
+  loading: boolean;
+  canGoBack: boolean;
+  canGoForward: boolean;
+  pinned: boolean;
+  muted: boolean;
+  audible: boolean;
+  groupId: string | null;
+  discarded: boolean;
+  crashed: boolean;
+  internal: boolean;
+  interstitial: boolean;
+  zoomPercent: number;
+  connection: ConnectionState;
+  blocked: BlockCounts;
+}
+
+export const GROUP_COLORS = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan'] as const;
+export type GroupColor = (typeof GROUP_COLORS)[number];
+export interface TabGroup {
+  id: string;
+  name: string;
+  color: GroupColor;
+}
+
+export interface WindowState {
+  id: number;
+  private: boolean;
+  tabs: TabState[];
+  activeTabId: number | null;
+  groups: TabGroup[];
+  maximized: boolean;
+  fullscreen: boolean;
+  platform: string;
+}
+
+export interface BookmarkNode {
+  id: number;
+  parentId: number | null;
+  type: 'folder' | 'url';
+  title: string;
+  url: string | null;
+  position: number;
+  createdAt: number;
+}
+export const BOOKMARK_BAR_ID = 1;
+export const BOOKMARK_OTHER_ID = 2;
+
+export interface HistoryEntry {
+  id: number;
+  url: string;
+  title: string;
+  visitTime: number;
+}
+
+export type DownloadStatus = 'progressing' | 'paused' | 'awaiting-confirmation' | 'completed' | 'cancelled' | 'interrupted';
+export interface DownloadEntry {
+  id: number;
+  url: string;
+  sourceHost: string;
+  filename: string;
+  path: string;
+  mime: string;
+  totalBytes: number;
+  receivedBytes: number;
+  status: DownloadStatus;
+  dangerous: boolean;
+  startedAt: number;
+  endedAt: number | null;
+  /** Live values, only present while the download is running. */
+  bytesPerSecond?: number;
+  secondsRemaining?: number | null;
+  canResume?: boolean;
+}
+
+export const PERMISSION_NAMES = [
+  'camera', 'microphone', 'geolocation', 'notifications', 'screen', 'clipboard-read', 'clipboard-write',
+  'midi', 'usb', 'bluetooth', 'hid', 'serial', 'filesystem', 'fullscreen', 'pointer-lock',
+] as const;
+export type PermissionName = (typeof PERMISSION_NAMES)[number];
+export type PermissionDecision = 'allow' | 'block';
+export interface StoredPermission {
+  id: number;
+  origin: string;
+  permission: PermissionName;
+  decision: PermissionDecision;
+  updatedAt: number;
+}
+export interface PermissionRequest {
+  requestId: number;
+  tabId: number;
+  origin: string;
+  permissions: PermissionName[];
+}
+export type PermissionResponse = 'allow-once' | 'allow-always' | 'block-once' | 'block-always';
+
+export interface BlockedPopup {
+  url: string;
+  time: number;
+  reason: 'no-user-gesture' | 'ad-target' | 'rate-limit';
+}
+
+export interface CertificateSummary {
+  subject: string;
+  issuer: string;
+  validFrom: number;
+  validTo: number;
+  fingerprint: string;
+}
+
+export interface SiteInfo {
+  tabId: number;
+  url: string;
+  host: string;
+  connection: ConnectionState;
+  certificate: CertificateSummary | null;
+  blocked: BlockCounts;
+  blockedPopups: BlockedPopup[];
+  permissions: StoredPermission[];
+  activePermissions: PermissionName[];
+  siteSettings: SiteSettings;
+  level: ProtectionLevel;
+  adblockEnabledGlobally: boolean;
+  filtersReady: boolean;
+}
+
+export type FilterListCategory = 'ads' | 'privacy' | 'security' | 'annoyances' | 'regional' | 'custom';
+export interface FilterListStatus {
+  id: string;
+  name: string;
+  category: FilterListCategory;
+  url: string;
+  license: string;
+  homepage: string;
+  enabled: boolean;
+  custom: boolean;
+  lastUpdated: number | null;
+  lastChecked: number | null;
+  version: string | null;
+  bytes: number;
+  networkFilters: number;
+  cosmeticFilters: number;
+  unsupported: number;
+  error: string | null;
+  hasPrevious: boolean;
+}
+
+export interface AdblockStatus {
+  ready: boolean;
+  updating: boolean;
+  lastUpdate: number | null;
+  lastError: string | null;
+  engineName: string;
+  engineVersion: string;
+  networkFilters: number;
+  cosmeticFilters: number;
+  lists: FilterListStatus[];
+  customRuleErrors: RuleError[];
+  compileMs: number | null;
+  loadMs: number | null;
+}
+
+export interface RuleError {
+  line: number;
+  text: string;
+  reason: string;
+}
+
+export interface FilterLogEntry {
+  time: number;
+  tabId: number;
+  url: string;
+  type: string;
+  action: 'block' | 'redirect' | 'exception' | 'popup' | 'dangerous';
+  category: StatCategory | null;
+  filter: string;
+  pageHost: string;
+}
+
+export interface StatsSnapshot {
+  totals: BlockCounts;
+  since: number;
+  topSites: { host: string; counts: BlockCounts }[];
+}
+
+export interface TaskInfo {
+  pid: number;
+  type: string;
+  name: string;
+  tabId: number | null;
+  cpuPercent: number;
+  memoryKb: number;
+}
+export interface TaskSnapshot {
+  tasks: TaskInfo[];
+  activeTabs: number;
+  discardedTabs: number;
+  requestsPerMinute: number;
+  filterEngineMemoryKb: number;
+  filterMatchAvgMicros: number;
+}
+
+export interface Suggestion {
+  kind: 'history' | 'bookmark' | 'search' | 'url';
+  title: string;
+  url: string;
+}
+
+export interface AppInfo {
+  productName: string;
+  version: string;
+  electron: string;
+  chromium: string;
+  node: string;
+  v8: string;
+  platform: string;
+  arch: string;
+  userDataPath: string;
+  updateSupport: 'manual-check-only';
+}
+export interface UpdateCheckResult {
+  ok: boolean;
+  currentVersion: string;
+  latestVersion: string | null;
+  updateAvailable: boolean;
+  releaseUrl: string | null;
+  error: string | null;
+}
+
+export interface SiteDataEntry {
+  host: string;
+  settings: SiteSettings;
+}
+
+export interface InterstitialInfo {
+  kind: 'dangerous' | 'http' | 'certificate' | 'network' | 'crash' | 'blocked-ad-redirect' | 'lookalike';
+  url: string;
+  host: string;
+  detail: string;
+  canProceed: boolean;
+}
+
+export interface ShortcutInfo {
+  id: string;
+  accelerator: string;
+}
+
+/** The complete privileged API. Every method takes exactly one argument. */
+export interface BrowserApi {
+  // --- window & tabs (chrome only)
+  'window.getState': (arg: null) => WindowState;
+  'window.new': (arg: { private: boolean }) => void;
+  'window.control': (arg: 'minimize' | 'maximize' | 'close' | 'fullscreen') => void;
+  'window.setLayout': (arg: { chromeHeight: number; overlay: boolean }) => void;
+  'tabs.create': (arg: { url?: string; background?: boolean }) => number;
+  'tabs.close': (arg: number) => void;
+  'tabs.activate': (arg: number) => void;
+  'tabs.navigate': (arg: { tabId: number; input: string }) => void;
+  'tabs.command': (arg: { tabId: number; command: TabCommand }) => void;
+  'tabs.move': (arg: { tabId: number; index: number }) => void;
+  'tabs.reopenClosed': (arg: null) => void;
+  'tabs.find': (arg: { tabId: number; text: string; forward: boolean; findNext: boolean }) => void;
+  'tabs.stopFind': (arg: number) => void;
+  'tabs.setGroup': (arg: { tabId: number; groupId: string | null }) => void;
+  'groups.save': (arg: { id: string | null; name: string; color: string }) => string;
+  'groups.remove': (arg: string) => void;
+  'ui.tabMenu': (arg: number) => void;
+  'ui.appMenu': (arg: null) => void;
+  'ui.bookmarkMenu': (arg: number) => void;
+  // --- site / shield (chrome only)
+  'site.getInfo': (arg: number) => SiteInfo | null;
+  'site.setSetting': (arg: { host: string; key: SiteSettingKey; value: boolean | null; reloadTabId?: number }) => void;
+  'site.openBlockedPopup': (arg: { tabId: number; index: number }) => void;
+  'permissions.respond': (arg: { requestId: number; response: PermissionResponse }) => void;
+  // --- shared (chrome + internal pages)
+  'settings.get': (arg: null) => Settings;
+  'settings.patch': (arg: SettingsPatch) => Settings;
+  'settings.setLevel': (arg: ProtectionLevel) => Settings;
+  'settings.reset': (arg: null) => Settings;
+  'settings.chooseDownloadDirectory': (arg: null) => Settings;
+  'search.engines': (arg: null) => SearchEngine[];
+  'suggest.query': (arg: string) => Suggestion[];
+  'bookmarks.list': (arg: null) => BookmarkNode[];
+  'bookmarks.add': (arg: { parentId: number; type: 'folder' | 'url'; title: string; url?: string }) => number;
+  'bookmarks.update': (arg: { id: number; title?: string; url?: string; parentId?: number; position?: number }) => void;
+  'bookmarks.remove': (arg: number) => void;
+  'bookmarks.findByUrl': (arg: string) => BookmarkNode | null;
+  'bookmarks.importHtml': (arg: null) => number;
+  'bookmarks.exportHtml': (arg: null) => boolean;
+  'bookmarks.importFromBrowser': (arg: 'chrome' | 'edge' | 'brave') => number;
+  'history.search': (arg: { query: string; limit: number; offset: number }) => HistoryEntry[];
+  'history.top': (arg: number) => { url: string; title: string }[];
+  'history.remove': (arg: number) => void;
+  'history.clear': (arg: { since: number }) => void;
+  'downloads.list': (arg: null) => DownloadEntry[];
+  'downloads.action': (arg: { id: number; action: DownloadAction }) => void;
+  'downloads.clear': (arg: null) => void;
+  'adblock.status': (arg: null) => AdblockStatus;
+  'adblock.update': (arg: null) => void;
+  'adblock.addCustomList': (arg: { name: string; url: string }) => Settings;
+  'adblock.removeCustomList': (arg: string) => Settings;
+  'adblock.importListFile': (arg: null) => Settings | null;
+  'adblock.restorePrevious': (arg: string) => boolean;
+  'adblock.validateRules': (arg: string) => RuleError[];
+  'adblock.log': (arg: null) => FilterLogEntry[];
+  'adblock.clearLog': (arg: null) => void;
+  'stats.get': (arg: null) => StatsSnapshot;
+  'stats.reset': (arg: null) => void;
+  'permissions.list': (arg: null) => StoredPermission[];
+  'permissions.remove': (arg: number) => void;
+  'permissions.set': (arg: { origin: string; permission: PermissionName; decision: PermissionDecision }) => void;
+  'siteSettings.list': (arg: null) => SiteDataEntry[];
+  'siteSettings.remove': (arg: string) => void;
+  'siteData.clear': (arg: { cookies: boolean; cache: boolean; storage: boolean }) => void;
+  'siteData.cookieHosts': (arg: null) => { host: string; cookies: number }[];
+  'siteData.clearHost': (arg: string) => void;
+  'tasks.snapshot': (arg: null) => TaskSnapshot;
+  'tasks.kill': (arg: number) => boolean;
+  'app.info': (arg: null) => AppInfo;
+  'app.checkUpdate': (arg: null) => UpdateCheckResult;
+  'app.shortcuts': (arg: null) => ShortcutInfo[];
+  'data.export': (arg: null) => boolean;
+  'data.import': (arg: null) => boolean;
+  'data.resetAll': (arg: null) => void;
+  // --- internal pages only
+  'page.context': (arg: null) => { private: boolean; restoredAfterCrash: boolean };
+  'page.navigate': (arg: string) => void;
+  'page.openTab': (arg: string) => void;
+  'interstitial.info': (arg: null) => InterstitialInfo | null;
+  'interstitial.proceed': (arg: null) => void;
+  'interstitial.back': (arg: null) => void;
+}
+
+export type TabCommand =
+  | 'back' | 'forward' | 'reload' | 'hard-reload' | 'stop' | 'duplicate' | 'pin' | 'unpin' | 'mute' | 'unmute'
+  | 'zoom-in' | 'zoom-out' | 'zoom-reset' | 'print' | 'save-pdf' | 'move-to-new-window' | 'devtools' | 'home';
+export const TAB_COMMANDS: readonly TabCommand[] = [
+  'back', 'forward', 'reload', 'hard-reload', 'stop', 'duplicate', 'pin', 'unpin', 'mute', 'unmute',
+  'zoom-in', 'zoom-out', 'zoom-reset', 'print', 'save-pdf', 'move-to-new-window', 'devtools', 'home',
+];
+export type DownloadAction = 'pause' | 'resume' | 'cancel' | 'keep' | 'discard' | 'remove' | 'open' | 'show';
+export const DOWNLOAD_ACTIONS: readonly DownloadAction[] = ['pause', 'resume', 'cancel', 'keep', 'discard', 'remove', 'open', 'show'];
+
+export type ApiMethod = keyof BrowserApi;
+export type ApiArg<M extends ApiMethod> = Parameters<BrowserApi[M]>[0];
+export type ApiResult<M extends ApiMethod> = ReturnType<BrowserApi[M]>;
+
+/** Events pushed from the main process to trusted UI. */
+export interface BrowserEvents {
+  'window-state': WindowState;
+  'settings-changed': Settings;
+  'bookmarks-changed': null;
+  'downloads-changed': DownloadEntry[];
+  'adblock-status': AdblockStatus;
+  'permission-request': PermissionRequest[];
+  'find-result': { tabId: number; matches: number; activeMatch: number };
+  'ui-command': 'focus-address' | 'open-find' | 'close-overlays' | 'bookmark-current';
+}
+export type BrowserEventName = keyof BrowserEvents;
+
+/** Shape of the object exposed by the trusted preload as `window.browser`. */
+export interface BrowserBridge {
+  invoke<M extends ApiMethod>(method: M, arg: ApiArg<M>): Promise<ApiResult<M>>;
+  on<E extends BrowserEventName>(event: E, listener: (payload: BrowserEvents[E]) => void): () => void;
+}
+
+export const IPC_INVOKE_CHANNEL = 'browser:invoke';
+export const IPC_EVENT_CHANNEL = 'browser:event';
+export const IPC_CONTENT_INIT = 'content:init';
+export const IPC_CONTENT_DOM = 'content:dom';
+export const IPC_CONTENT_SPONSOR = 'content:sponsor-segments';
+export const IPC_CONTENT_EVENT = 'content:event';
+
+/** Reply to the synchronous content-script bootstrap call. */
+export interface ContentInit {
+  active: boolean;
+  styles: string;
+  scripts: string[];
+  observeDom: boolean;
+  youtube: null | { fallbackSkip: boolean; sponsorBlock: boolean };
+}
+export interface SponsorSegment {
+  start: number;
+  end: number;
+  category: string;
+}

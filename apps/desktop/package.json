@@ -1,0 +1,18 @@
+{
+  "name": "opennull-desktop",
+  "productName": "OpenNull",
+  "version": "0.1.0",
+  "description": "OpenNull – ad-free privacy browser",
+  "author": "OpenNull contributors",
+  "homepage": "https://github.com/4inzOoalGown/OpenNull",
+  "private": true,
+  "main": "dist/main/main.cjs",
+  "scripts": {
+    "dist": "electron-builder --config electron-builder.config.cjs --win nsis portable --x64",
+    "dist:dir": "electron-builder --config electron-builder.config.cjs --win dir --x64"
+  },
+  "devDependencies": {
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0"
+  }
+}

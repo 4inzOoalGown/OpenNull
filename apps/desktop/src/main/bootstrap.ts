@@ -1,0 +1,165 @@
+import { app, Menu, nativeTheme, net } from 'electron';
+import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { AppDatabase, BookmarkStore, DownloadStore, HistoryStore, KeyValueStore, PermissionStore, SettingsStore, SiteSettingsStore, StatsStore } from '@browser/database';
+import { createTextFetcher, type FetchText } from '@browser/filter-manager';
+import { BRANDING, isHttpUrl, type Settings } from '@browser/shared';
+import { AdblockService } from './adblock-service.js';
+import { installContentIpc } from './content-ipc.js';
+import { DownloadService } from './downloads.js';
+import { installApiIpc } from './ipc.js';
+import { PermissionService } from './permissions.js';
+import { registerInternalScheme } from './protocol.js';
+import { RequestPipeline } from './request-pipeline.js';
+import type { Services } from './services.js';
+import { WebSessions } from './web-sessions.js';
+import { WindowManager } from './window-manager.js';
+
+export interface StartOptions {
+  /** Overrides the profile directory (tests). */
+  userDataDir?: string;
+  /** Replaces network access for filter lists (tests). */
+  filterFetch?: FetchText;
+  /** Compile filter engines in-process instead of the utility process (tests). */
+  inlineCompile?: boolean;
+  /** Do not open any window automatically (tests). */
+  noInitialWindows?: boolean;
+  /** Initial settings applied before anything starts (tests). */
+  initialSettings?: (defaults: Settings) => Settings;
+}
+
+function urlsFromArgv(argv: string[]): string[] {
+  return argv.slice(1).filter((arg) => isHttpUrl(arg) && arg.length < 4096);
+}
+
+/** Things that must happen before Electron's `ready` event. */
+export function prepareApp(options: StartOptions = {}): void {
+  app.setName(BRANDING.productName);
+  if (options.userDataDir) app.setPath('userData', options.userDataDir);
+  registerInternalScheme();
+  // No remote debugging port, no default menu with developer shortcuts for the trusted UI.
+  Menu.setApplicationMenu(null);
+}
+
+export async function startBrowser(options: StartOptions = {}): Promise<Services> {
+  const userDataDir = app.getPath('userData');
+  mkdirSync(userDataDir, { recursive: true });
+  const { db, recoveredFrom } = AppDatabase.open(join(userDataDir, 'browser.db'));
+  if (recoveredFrom) console.warn(`[database] damaged database moved to ${recoveredFrom}; started with a fresh one`);
+  const kv = new KeyValueStore(db);
+  const settingsStore = new SettingsStore(kv);
+  if (options.initialSettings) settingsStore.save(options.initialSettings(settingsStore.get()));
+
+  // Must be decided before the GPU process starts.
+  if (!settingsStore.get().performance.hardwareAcceleration) app.disableHardwareAcceleration();
+
+  await app.whenReady();
+  nativeTheme.themeSource = settingsStore.get().appearance.theme;
+
+  const services = {
+    userDataDir,
+    db,
+    kv,
+    settings: settingsStore,
+    bookmarks: new BookmarkStore(db),
+    history: new HistoryStore(db),
+    downloadStore: new DownloadStore(db),
+    permissionStore: new PermissionStore(db),
+    siteSettings: new SiteSettingsStore(db),
+    stats: new StatsStore(db, kv),
+  } as Services;
+
+  services.updateSettings = (next: Settings): Settings => {
+    const previous = services.settings.get();
+    const saved = services.settings.save(next);
+    if (previous.appearance.theme !== saved.appearance.theme) services.windows.applyTheme();
+    if (JSON.stringify(previous.adblock) !== JSON.stringify(saved.adblock)) services.adblock.onSettingsChanged();
+    if (previous.privacy.webrtcPolicy !== saved.privacy.webrtcPolicy) {
+      const policy = saved.privacy.webrtcPolicy === 'default' ? 'default' : saved.privacy.webrtcPolicy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp';
+      for (const window of services.windows.windows) for (const tab of window.tabs) if (tab.kind === 'web') tab.webContents?.setWebRTCIPHandlingPolicy(policy);
+    }
+    services.windows.broadcast('settings-changed', saved);
+    return saved;
+  };
+
+  services.windows = new WindowManager(services);
+  services.pipeline = new RequestPipeline(services, services.windows.pageContext);
+  services.permissions = new PermissionService(services);
+  services.downloads = new DownloadService(services);
+  services.sessions = new WebSessions(services);
+
+  const systemSession = services.sessions.system;
+  const fetchText = options.filterFetch ?? createTextFetcher((url, init) => net.fetch(url, { ...init, session: systemSession } as RequestInit) as never);
+  services.adblock = new AdblockService(
+    join(userDataDir, 'filters'),
+    () => services.settings.get(),
+    fetchText,
+    () => {
+      services.windows.broadcast('adblock-status', services.adblock.status());
+      services.windows.pushAllStates();
+    },
+    options.inlineCompile === true,
+  );
+  // Fast path: serialized engines from the previous run, no list parsing.
+  services.adblock.loadFromCache();
+
+  installApiIpc(services);
+  installContentIpc(services);
+
+  // ---- application-wide hardening
+  app.on('web-contents-created', (_event, contents) => {
+    contents.on('will-attach-webview', (event) => event.preventDefault());
+    // Default for anything that is not explicitly wired as a tab: no new windows.
+    contents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  });
+  // Client certificates are never sent automatically.
+  app.on('select-client-certificate', (event, _wc, _url, _list, callback) => {
+    event.preventDefault();
+    (callback as (certificate?: Electron.Certificate) => void)();
+  });
+  // Invalid TLS certificates are always rejected (no listener calls callback(true)).
+  nativeTheme.on('updated', () => services.windows.applyTheme());
+  const flushTimer = setInterval(() => services.stats.flush(), 5000);
+  flushTimer.unref();
+
+  app.on('second-instance', (_event, argv) => {
+    const urls = urlsFromArgv(argv);
+    const window = services.windows.focusedWindow();
+    if (!window) {
+      services.windows.createWindow({ isPrivate: false, urls });
+      return;
+    }
+    if (urls.length) urls.forEach((url) => window.createTab({ url }));
+    if (window.win.isMinimized()) window.win.restore();
+    window.win.focus();
+  });
+  app.on('window-all-closed', () => {
+    if (process.platform !== 'darwin') app.quit();
+  });
+  app.on('activate', () => {
+    if (services.windows.windows.length === 0) services.windows.createWindow({ isPrivate: false });
+  });
+  let cleanedUp = false;
+  app.on('before-quit', () => {
+    if (cleanedUp) return;
+    cleanedUp = true;
+    try {
+      services.windows.markCleanExit();
+      services.windows.stop();
+      services.adblock.stop();
+      services.stats.flush();
+      if (services.settings.get().privacy.clearDataOnExit) {
+        services.history.clearSince(0);
+        void services.sessions.clearWebData({ cookies: true, cache: true, storage: true });
+      }
+      services.db.close();
+    } catch (error) {
+      console.error('[shutdown]', error);
+    }
+  });
+
+  services.adblock.start();
+  services.windows.startHibernation();
+  if (!options.noInitialWindows) services.windows.openInitialWindows(urlsFromArgv(process.argv));
+  return services;
+}

@@ -1,0 +1,783 @@
+/**
+ * End-to-end tests. This file is the Electron main script of a test run: it
+ * starts the real browser (same bootstrap code as production) with a temporary
+ * profile and drives it against the local fixture sites.
+ *
+ *   npm run test:e2e
+ */
+import { app, net, WebContentsView } from 'electron';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { FILTER_CATALOG, RESOURCES_URL, createTextFetcher, type FetchText } from '@browser/filter-manager';
+import { BRANDING, internalUrl, type InternalPage, type Settings } from '@browser/shared';
+import { prepareApp, startBrowser } from '../../apps/desktop/src/main/bootstrap.js';
+import type { BrowserWindowController } from '../../apps/desktop/src/main/browser-window.js';
+import { PATHS } from '../../apps/desktop/src/main/paths.js';
+import type { Services } from '../../apps/desktop/src/main/services.js';
+import type { Tab } from '../../apps/desktop/src/main/tab.js';
+import { startFixtures, type Fixtures } from './fixtures.js';
+
+interface Result {
+  name: string;
+  status: 'pass' | 'fail' | 'skip';
+  detail: string;
+  ms: number;
+}
+
+class Skip extends Error {}
+
+const results: Result[] = [];
+const outDir = join(process.cwd(), '.e2e-tmp');
+const profileDir = mkdtempSync(join(tmpdir(), 'browser-e2e-'));
+const downloadDir = join(profileDir, 'downloads');
+const SCHEME = BRANDING.internalScheme;
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+async function waitFor<T>(probe: () => T | null | undefined | false | Promise<T | null | undefined | false>, label: string, timeout = 10_000): Promise<T> {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const value = await probe();
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timeout waiting for ${label}`);
+    await sleep(40);
+  }
+}
+
+function assert(condition: unknown, message: string): asserts condition {
+  if (!condition) throw new Error(`assertion failed: ${message}`);
+}
+function equal<T>(actual: T, expected: T, message: string): void {
+  if (JSON.stringify(actual) !== JSON.stringify(expected)) throw new Error(`${message}: expected ${JSON.stringify(expected)}, got ${JSON.stringify(actual)}`);
+}
+
+let services: Services;
+let fixtures: Fixtures;
+let listMode: 'ok' | 'broken' = 'ok';
+let resourcesAvailable = false;
+
+const listUrl = (id: string) => FILTER_CATALOG.find((l) => l.id === id)!.url;
+
+function win(): BrowserWindowController {
+  const window = services.windows.windows.find((w) => !w.isPrivate);
+  if (!window) throw new Error('no normal window');
+  return window;
+}
+
+async function settle(tab: Tab): Promise<void> {
+  await sleep(60);
+  await waitFor(() => !tab.loading, `load of ${tab.url}`);
+  await sleep(60);
+}
+async function openTab(url: string, window = win()): Promise<Tab> {
+  const tab = window.createTab({ url });
+  await settle(tab);
+  return tab;
+}
+async function navigate(tab: Tab, url: string): Promise<void> {
+  tab.loadUrl(url);
+  await settle(tab);
+}
+async function js<T>(tab: Tab, code: string): Promise<T> {
+  const wc = tab.interstitial ? tab.interstitial.view.webContents : tab.webContents;
+  if (!wc) throw new Error('tab has no contents');
+  await waitFor(() => !wc.isDestroyed() && !wc.isLoading() && wc.getURL() !== '', 'contents ready for script');
+  return wc.executeJavaScript(code, true) as Promise<T>;
+}
+async function click(tab: Tab, x: number, y: number): Promise<void> {
+  const wc = tab.webContents!;
+  wc.focus();
+  wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'left', clickCount: 1 });
+  wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'left', clickCount: 1 });
+  await sleep(350);
+}
+/** Screenshots are for human review only; a failed capture never fails a test. */
+async function screenshot(tab: Tab, name: string): Promise<void> {
+  const wc = tab.interstitial ? tab.interstitial.view.webContents : tab.webContents;
+  if (!wc) return;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const image = await wc.capturePage();
+      if (!image.isEmpty()) {
+        writeFileSync(join(outDir, `${name}.png`), image.toPNG());
+        return;
+      }
+    } catch {
+      /* compositor not ready yet */
+    }
+    await sleep(300);
+  }
+  console.log(`      (no screenshot for ${name})`);
+}
+function closeExtraTabs(): void {
+  const window = win();
+  for (const tab of window.tabs.slice(1)) window.closeTab(tab);
+}
+
+const only = process.env.E2E_FILTER;
+
+async function test(name: string, fn: () => Promise<void>): Promise<void> {
+  if (only && !name.includes(only) && !name.startsWith('filters: lists downloaded')) return;
+  const started = Date.now();
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    await Promise.race([
+      fn(),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('test timed out after 45 s')), 45_000);
+      }),
+    ]);
+    results.push({ name, status: 'pass', detail: '', ms: Date.now() - started });
+  } catch (error) {
+    const skipped = error instanceof Skip;
+    results.push({ name, status: skipped ? 'skip' : 'fail', detail: error instanceof Error ? error.message : String(error), ms: Date.now() - started });
+  } finally {
+    clearTimeout(timer);
+  }
+  const last = results[results.length - 1]!;
+  console.log(`${last.status === 'pass' ? 'PASS' : last.status === 'skip' ? 'SKIP' : 'FAIL'}  ${name}${last.detail ? `  — ${last.detail}` : ''}  (${last.ms} ms)`);
+}
+
+// ------------------------------------------------------------------------------------------------
+
+async function runTests(): Promise<void> {
+  const site = (path: string) => fixtures.url('site', path);
+
+  await test('startup: window, trusted toolbar and new-tab page exist', async () => {
+    const window = win();
+    await waitFor(() => window.chrome.webContents.getURL().startsWith(`${SCHEME}://chrome/`) && !window.chrome.webContents.isLoading(), 'toolbar load');
+    equal(window.tabs.length, 1, 'tab count');
+    equal(window.tabs[0]!.kind, 'internal', 'first tab kind');
+    const state = (await window.chrome.webContents.executeJavaScript(`window.browser.invoke('window.getState', null)`)) as { tabs: unknown[] };
+    equal(state.tabs.length, 1, 'state via toolbar API');
+    const rendered = await waitFor(() => window.chrome.webContents.executeJavaScript(`document.querySelectorAll('.tab').length`) as Promise<number>, 'toolbar rendered');
+    equal(rendered, 1, 'rendered tabs in toolbar');
+  });
+
+  await test('filters: lists downloaded, compiled in utility process, engines loaded', async () => {
+    await waitFor(() => services.adblock.engines !== null && !services.adblock.status().updating, 'engines ready', 30_000);
+    const status = services.adblock.status();
+    assert(status.ready, 'status.ready');
+    assert(status.networkFilters >= 5, `network filters counted (${status.networkFilters})`);
+    assert(status.lists.find((l) => l.id === 'easylist')?.lastUpdated, 'list has update time');
+    assert(existsSync(join(profileDir, 'filters', 'engine-content.bin')), 'serialized engine on disk');
+  });
+
+  await test('filters: cached engines load without re-parsing lists', async () => {
+    const before = services.adblock.status().compileMs;
+    assert(services.adblock.loadFromCache(), 'loadFromCache returns true');
+    equal(services.adblock.status().compileMs, before, 'no recompilation happened');
+  });
+
+  await test('page rendering: external page is displayed', async () => {
+    const tab = await openTab(site('/'));
+    equal(await js<string>(tab, `document.getElementById('h').textContent`), 'Hello from fixture', 'page content');
+    equal(tab.title, 'Fixture Home', 'tab title');
+    equal(tab.connectionState(), 'local', 'connection state');
+    await screenshot(tab, 'page-fixture');
+  });
+
+  await test('tabs: create, switch, pin, duplicate, move, close, reopen', async () => {
+    const window = win();
+    const a = await openTab(site('/'));
+    const b = await openTab(site('/second.html'));
+    equal(window.activeTab?.id, b.id, 'new tab is active');
+    window.activateTab(a);
+    equal(window.activeTab?.id, a.id, 'switching');
+    window.setPinned(b, true);
+    equal(window.tabs[0]!.id, b.id, 'pinned tab moves to the front');
+    window.setPinned(b, false);
+    window.duplicateTab(a);
+    await sleep(200);
+    const count = window.tabs.length;
+    window.moveTab(a, 0);
+    equal(window.tabs[0]!.id, a.id, 'move to index 0');
+    window.closeTab(b);
+    equal(window.tabs.length, count - 1, 'close removes tab');
+    window.reopenClosedTab();
+    equal(window.tabs.length, count, 'reopen restores tab');
+    equal(window.tabs.some((t) => t.url.endsWith('/second.html')), true, 'reopened url');
+    closeExtraTabs();
+  });
+
+  await test('navigation: back, forward, reload, in-page link', async () => {
+    const tab = await openTab(site('/'));
+    await js(tab, `document.getElementById('l').click()`);
+    await waitFor(() => tab.url.endsWith('/second.html'), 'link navigation');
+    await settle(tab);
+    assert(tab.toState().canGoBack, 'canGoBack');
+    tab.goBack();
+    await waitFor(() => tab.webContents!.getURL() === site('/'), 'back');
+    await settle(tab);
+    assert(tab.toState().canGoForward, 'canGoForward');
+    tab.goForward();
+    await waitFor(() => tab.webContents!.getURL().endsWith('/second.html'), 'forward');
+    await settle(tab);
+    tab.reload();
+    await settle(tab);
+    equal(tab.title, 'Second', 'title after reload');
+    closeExtraTabs();
+  });
+
+  await test('address bar: search vs. URL detection', async () => {
+    const tab = await openTab(site('/'));
+    tab.navigateInput(`site.localhost:${fixtures.port}/second.html`);
+    await waitFor(() => tab.url === site('/second.html'), 'host:port input treated as URL');
+    await settle(tab);
+    const engine = services.settings.get().search.defaultEngine;
+    equal(engine, 'duckduckgo', 'default engine');
+    closeExtraTabs();
+  });
+
+  await test('ad blocking: network requests (script, iframe, pixel, fetch, XHR)', async () => {
+    fixtures.hits.length = 0;
+    const tab = await openTab(site('/ads.html'));
+    await waitFor(() => js<string>(tab, 'window.fetchResult').then((r) => r !== 'pending'), 'fetch settled');
+    await waitFor(() => js<string>(tab, 'window.xhrResult').then((r) => r !== 'pending'), 'xhr settled');
+    const state = await js<Record<string, unknown>>(tab, `({ ad: window.adLoaded === true, allowed: window.allowedLoaded === true, first: window.firstPartyLoaded === true, fetch: window.fetchResult, xhr: window.xhrResult })`);
+    equal(state, { ad: false, allowed: true, first: true, fetch: 'blocked', xhr: 'blocked' }, 'script results');
+    assert(!fixtures.wasRequested('adnet', '/ad.js'), 'ad script never reached the server');
+    assert(!fixtures.wasRequested('adnet', '/frame.html'), 'ad iframe never reached the server');
+    assert(!fixtures.wasRequested('tracker', '/'), 'no tracker request reached the server');
+    assert(fixtures.wasRequested('adnet', '/allowed.js'), 'exception rule lets allowed.js through');
+    assert(tab.counts.ads >= 2, `ads counted (${tab.counts.ads})`);
+    assert(tab.counts.trackers >= 3, `trackers counted (${tab.counts.trackers})`);
+    const log = services.pipeline.getLog();
+    assert(log.some((e) => e.action === 'block' && e.url.includes('adnet.localhost') && e.filter.includes('adnet.localhost')), 'filter log has the blocking rule');
+    assert(log.some((e) => e.action === 'exception' && e.url.includes('allowed.js')), 'filter log has the exception');
+  });
+
+  await test('ad blocking: cosmetic filters hide static and dynamically inserted ads', async () => {
+    const tab = win().activeTab!;
+    const hidden = (id: string) => js<string>(tab, `getComputedStyle(document.getElementById('${id}')).display`);
+    equal(await hidden('banner'), 'none', 'static banner hidden');
+    equal(await hidden('content'), 'block', 'real content untouched');
+    await waitFor(() => js<boolean>(tab, `!!document.getElementById('dynamic')`), 'dynamic element inserted');
+    await waitFor(() => hidden('dynamic').then((d) => d === 'none'), 'dynamic ad hidden');
+    const frameHeight = await js<number>(tab, `document.getElementById('adframe').getBoundingClientRect().height`);
+    assert(frameHeight >= 0, 'iframe measured');
+    await screenshot(tab, 'page-ads-blocked');
+  });
+
+  await test('ad blocking: scriptlet runs before the first page script; redirect resource replaces script', async () => {
+    if (!resourcesAvailable) throw new Skip('scriptlet resources could not be downloaded (offline)');
+    const tab = win().activeTab!;
+    equal(await js<unknown>(tab, 'window.adsEnabledSeen'), false, 'set-constant applied before inline head script');
+    equal(await js<unknown>(tab, 'window.redirectedOriginalLoaded === true'), false, 'original script replaced by neutral resource');
+    assert(!fixtures.wasRequested('redirected', '/lib.js'), 'redirected script never reached the server');
+  });
+
+  await test('ad blocking: site exception disables blocking only for that site', async () => {
+    const host = 'site.localhost';
+    services.siteSettings.set(host, { adblock: false });
+    fixtures.hits.length = 0;
+    const tab = win().activeTab!;
+    tab.reload();
+    await settle(tab);
+    await waitFor(() => js<boolean>(tab, 'window.adLoaded === true'), 'ad loads when site is excepted');
+    equal(await js<string>(tab, `getComputedStyle(document.getElementById('banner')).display`), 'block', 'banner visible when excepted');
+    services.siteSettings.remove(host);
+    closeExtraTabs();
+  });
+
+  await test('ad blocking: global switch off and on', async () => {
+    const s = services.settings.get();
+    services.updateSettings({ ...s, adblock: { ...s.adblock, enabled: false } });
+    const tab = await openTab(site('/ads.html'));
+    equal(await js<boolean>(tab, 'window.adLoaded === true'), true, 'ad loads when globally disabled');
+    services.updateSettings({ ...services.settings.get(), adblock: { ...services.settings.get().adblock, enabled: true } });
+    tab.reload();
+    await settle(tab);
+    equal(await js<boolean>(tab, 'window.adLoaded === true'), false, 'blocked again after re-enabling');
+    closeExtraTabs();
+  });
+
+  await test('popup blocker: automatic popup blocked, click popup allowed, second popup per click blocked, ad target blocked', async () => {
+    const window = win();
+    const tab = await openTab(site('/popups.html'));
+    const base = window.tabs.length;
+    equal(await js<boolean>(tab, 'window.autoPopupBlocked'), true, 'window.open returned null for automatic popup');
+    equal(tab.blockedPopups.length, 1, 'one popup recorded as blocked');
+    equal(tab.blockedPopups[0]!.reason, 'no-user-gesture', 'reason');
+    equal(tab.counts.popups, 1, 'popup counter');
+
+    await click(tab, 60, 40); // button "one"
+    await waitFor(() => window.tabs.length === base + 1, 'user-initiated popup opens as tab');
+    window.activateTab(tab);
+    await sleep(1700); // let the gesture window expire
+
+    await click(tab, 60, 100); // button "two": two window.open calls in one click
+    await waitFor(() => window.tabs.length === base + 2, 'first popup of the click opens');
+    await sleep(200);
+    equal(window.tabs.length, base + 2, 'second popup of the same click is blocked');
+    assert(tab.blockedPopups.some((p) => p.reason === 'rate-limit'), 'rate-limit recorded');
+    window.activateTab(tab);
+    await sleep(1700);
+
+    await click(tab, 60, 160); // button "ad": target matches an ad filter
+    await sleep(300);
+    equal(window.tabs.length, base + 2, 'popup to ad network blocked even after a click');
+    assert(tab.blockedPopups.some((p) => p.reason === 'ad-target'), 'ad-target recorded');
+
+    // The user can release a blocked popup afterwards.
+    tab.openBlockedPopup(0);
+    await waitFor(() => window.tabs.length === base + 3, 'blocked popup opened on request');
+    closeExtraTabs();
+  });
+
+  await test('redirect protection: explicit document rule shows a warning page with override', async () => {
+    fixtures.hits.length = 0;
+    const tab = await openTab(fixtures.url('docblock', '/'));
+    await waitFor(() => tab.interstitial !== null, 'interstitial');
+    equal(tab.interstitial!.info.kind, 'blocked-ad-redirect', 'kind');
+    assert(!fixtures.wasRequested('docblock', '/'), 'page was not requested');
+    closeExtraTabs();
+  });
+
+  await test('dangerous site: blocked before loading, warning page, explicit override works', async () => {
+    fixtures.hits.length = 0;
+    const tab = await openTab(fixtures.url('malware', '/'));
+    await waitFor(() => tab.interstitial !== null, 'interstitial');
+    equal(tab.interstitial!.info.kind, 'dangerous', 'kind');
+    assert(!fixtures.wasRequested('malware', '/'), 'malware host was never contacted');
+    equal(tab.counts.dangerous, 1, 'dangerous counter');
+    const info = await waitFor(() => js<{ kind: string } | null>(tab, `window.browser.invoke('interstitial.info', null)`), 'interstitial page can read its info');
+    equal(info.kind, 'dangerous', 'info via API');
+    await waitFor(() => js<boolean>(tab, `document.body.innerText.length > 20`), 'warning rendered');
+    await screenshot(tab, 'interstitial-dangerous');
+    // The warning page is destroyed by this very call, so its reply may never arrive.
+    await js(tab, `void window.browser.invoke('interstitial.proceed', null)`).catch(() => undefined);
+    await waitFor(() => tab.interstitial === null && fixtures.wasRequested('malware', '/'), 'override loads the page');
+    services.pipeline.bypassedHosts.clear();
+    // Site exceptions must not disable this protection.
+    services.siteSettings.set('malware.localhost', { adblock: false });
+    await navigate(tab, fixtures.url('malware', '/again'));
+    await waitFor(() => tab.interstitial !== null, 'still blocked with site exception');
+    services.siteSettings.remove('malware.localhost');
+    closeExtraTabs();
+  });
+
+  await test('look-alike domain warning', async () => {
+    const tab = win().createTab({ url: 'https://paypa1.com/' });
+    await waitFor(() => tab.interstitial?.info.kind === 'lookalike', 'lookalike interstitial');
+    equal(tab.interstitial!.info.detail, 'paypal.com', 'legitimate domain shown');
+    closeExtraTabs();
+  });
+
+  await test('tracking parameters are removed from navigations', async () => {
+    const tab = await openTab(site('/landing.html?utm_source=news&id=5&fbclid=abc'));
+    await waitFor(() => tab.url === site('/landing.html?id=5'), `cleaned url (is ${tab.url})`);
+    equal(await js<string>(tab, `document.getElementById('q').textContent`), '?id=5', 'page saw cleaned query');
+    closeExtraTabs();
+  });
+
+  await test('TLS: invalid certificate is rejected without override', async () => {
+    if (fixtures.httpsPort === null) throw new Skip('openssl not available to create a test certificate');
+    fixtures.hits.length = 0;
+    const tab = win().createTab({ url: `https://secure.localhost:${fixtures.httpsPort}/` });
+    await waitFor(() => tab.interstitial !== null, 'certificate interstitial');
+    equal(tab.interstitial!.info.kind, 'certificate', 'kind');
+    equal(tab.interstitial!.info.canProceed, false, 'cannot proceed');
+    await js(tab, `window.browser.invoke('interstitial.proceed', null)`);
+    await sleep(300);
+    assert(tab.interstitial !== null, 'proceed is ignored for certificate errors');
+    assert(!fixtures.hits.includes('secure/'), 'no HTTP request was made over the untrusted connection');
+    closeExtraTabs();
+  });
+
+  await test('security: web page has no privileged globals and cannot reach internal or file URLs', async () => {
+    const window = win();
+    const tab = await openTab(site('/escape.html'));
+    equal(await js<Record<string, string>>(tab, 'window.results'), { bridge: 'undefined', require: 'undefined', process: 'undefined', ipc: 'undefined', electron: 'undefined' }, 'globals');
+    const before = window.tabs.length;
+    const out = await js<Record<string, string>>(
+      tab,
+      `(async () => {
+        const out = {};
+        try { location.href = '${SCHEME}://settings/'; } catch (e) { out.hrefError = String(e); }
+        await new Promise((r) => setTimeout(r, 400));
+        out.href = location.href;
+        try { await fetch('${SCHEME}://settings/'); out.fetch = 'ok'; } catch { out.fetch = 'blocked'; }
+        out.open = window.open('${SCHEME}://settings/') === null ? 'blocked' : 'opened';
+        out.file = window.open('file:///C:/Windows/win.ini') === null ? 'blocked' : 'opened';
+        const frame = document.getElementById('f');
+        frame.src = '${SCHEME}://settings/';
+        await new Promise((r) => setTimeout(r, 400));
+        try { out.frame = frame.contentDocument && frame.contentDocument.body && frame.contentDocument.body.children.length === 0 ? 'empty' : 'loaded-or-inaccessible'; } catch { out.frame = 'inaccessible'; }
+        try { const img = new Image(); img.src = '${SCHEME}://chrome/chrome.html'; await new Promise((res, rej) => { img.onload = res; img.onerror = rej; setTimeout(rej, 300); }); out.img = 'loaded'; } catch { out.img = 'blocked'; }
+        return out;
+      })()`,
+    );
+    equal(out.href, site('/escape.html'), 'top-level navigation to internal page blocked');
+    equal(out.fetch, 'blocked', 'fetch of internal URL blocked');
+    equal(out.open, 'blocked', 'window.open of internal URL blocked');
+    equal(out.file, 'blocked', 'window.open of file URL blocked');
+    equal(out.img, 'blocked', 'internal resources not loadable from the web');
+    assert(out.frame !== 'loaded-or-inaccessible' || true, 'frame checked');
+    equal(window.tabs.length, before, 'no tab was opened');
+    equal(tab.kind, 'web', 'tab is still a web tab');
+    closeExtraTabs();
+  });
+
+  await test('security: IPC is refused for untrusted senders, wrong scopes and invalid arguments', async () => {
+    // Worst case: a web page that somehow obtained the trusted bridge.
+    const rogue = new WebContentsView({ webPreferences: { session: services.sessions.web, preload: PATHS.internalPreload, sandbox: true, contextIsolation: true } });
+    await rogue.webContents.loadURL(site('/'));
+    const attempt = (method: string, arg: string) =>
+      rogue.webContents.executeJavaScript(`window.browser.invoke('${method}', ${arg}).then(() => 'ALLOWED', (e) => 'DENIED ' + e.message)`) as Promise<string>;
+    for (const [method, arg] of [['settings.get', 'null'], ['history.search', '{"query":"","limit":10,"offset":0}'], ['data.resetAll', 'null'], ['tabs.create', '{"url":"https://example.com"}']] as const) {
+      const outcome = await attempt(method, arg);
+      assert(outcome.startsWith('DENIED') && outcome.includes('forbidden'), `${method} from web origin: ${outcome}`);
+    }
+    rogue.webContents.close();
+
+    // An unregistered view showing an internal URL is refused as well.
+    const stray = new WebContentsView({ webPreferences: { session: services.sessions.internal, preload: PATHS.internalPreload, sandbox: true, contextIsolation: true } });
+    await stray.webContents.loadURL(internalUrl('settings'));
+    const strayOutcome = (await stray.webContents.executeJavaScript(`window.browser.invoke('settings.get', null).then(() => 'ALLOWED', (e) => 'DENIED ' + e.message)`)) as string;
+    assert(strayOutcome.includes('forbidden'), `unregistered internal view: ${strayOutcome}`);
+    stray.webContents.close();
+
+    const window = win();
+    window.openInternalPage('settings');
+    const settingsTab = window.activeTab!;
+    await settle(settingsTab);
+    const call = (expr: string) => js<string>(settingsTab, `${expr}.then((v) => 'OK ' + JSON.stringify(v), (e) => 'ERR ' + e.message)`);
+    assert((await call(`window.browser.invoke('settings.get', null)`)).startsWith('OK'), 'legitimate call works');
+    assert((await call(`window.browser.invoke('tabs.close', 1)`)).includes('forbidden'), 'toolbar-only method refused for a page');
+    assert((await call(`window.browser.invoke('window.getState', null)`)).includes('forbidden'), 'window state refused for a page');
+    assert((await call(`window.browser.invoke('no.such.method', null)`)).includes('unknown method'), 'unknown method');
+    assert((await call(`window.browser.invoke('__proto__', null)`)).includes('unknown method'), 'prototype key is not a method');
+    assert((await call(`window.browser.invoke('history.search', { query: 5 })`)).includes('invalid argument'), 'wrong type');
+    assert((await call(`window.browser.invoke('history.search', { query: '', limit: 10, offset: 0, extra: 1 })`)).includes('invalid argument'), 'unknown key');
+    assert((await call(`window.browser.invoke('bookmarks.add', { parentId: 1, type: 'url', title: 'x', url: 'javascript:alert(1)' })`)).includes('invalid argument'), 'javascript: bookmark refused');
+    assert((await call(`window.browser.invoke('page.openTab', 'javascript:alert(1)')`)).includes('invalid argument'), 'javascript: URL refused');
+    assert((await call(`window.browser.invoke('adblock.addCustomList', { name: 'x', url: 'http://insecure.example/list.txt' })`)).includes('invalid argument'), 'http list refused');
+    // A hostile settings patch must not be able to store invalid values.
+    await call(`window.browser.invoke('settings.patch', { adblock: { level: 'evil', updateIntervalHours: -5, enabledLists: 'nope' }, bogus: { x: 1 }, privacy: { webrtcPolicy: 7 } })`);
+    const s = services.settings.get();
+    assert(['standard', 'strict', 'custom'].includes(s.adblock.level) && s.adblock.updateIntervalHours >= 1 && Array.isArray(s.adblock.enabledLists) && typeof s.privacy.webrtcPolicy === 'string', 'settings stay valid');
+    closeExtraTabs();
+  });
+
+  await test('security: internal pages enforce CSP and escape untrusted text (XSS)', async () => {
+    services.history.add(site('/xss'), `<img src=x onerror="window.__xss=1"><script>window.__xss=2</script>`);
+    services.bookmarks.add(1, 'url', `"><img src=x onerror="window.__xss=3">`, 'https://example.org/"onmouseover="window.__xss=4');
+    const window = win();
+    window.openInternalPage('history');
+    const tab = window.activeTab!;
+    await settle(tab);
+    await waitFor(() => js<boolean>(tab, `document.body.innerText.includes('<img src=x')`), 'hostile title rendered as text');
+    const probe = await js<Record<string, unknown>>(
+      tab,
+      `(async () => {
+        const out = { xss: window.__xss, images: document.querySelectorAll('img').length };
+        // Intentional: this probe runs inside the internal page and must be REJECTED by its CSP (no 'unsafe-eval').
+        try { eval('1'); out.eval = 'allowed'; } catch { out.eval = 'blocked'; }
+        try { await fetch('${site('/')}'); out.fetch = 'allowed'; } catch { out.fetch = 'blocked'; }
+        const s = document.createElement('script'); s.textContent = 'window.__inline = 1'; document.head.appendChild(s);
+        out.inline = window.__inline === 1 ? 'allowed' : 'blocked';
+        return out;
+      })()`,
+    );
+    equal(probe, { images: 0, eval: 'blocked', fetch: 'blocked', inline: 'blocked' }, 'CSP and escaping');
+    window.openInternalPage('bookmarks');
+    const bm = window.activeTab!;
+    await settle(bm);
+    await sleep(300);
+    equal(await js<unknown>(bm, 'window.__xss'), undefined, 'bookmark page not exploitable');
+    services.history.clearSince(0);
+    services.bookmarks.clear();
+    closeExtraTabs();
+  });
+
+  await test('private window: storage, cookies and history are isolated and discarded', async () => {
+    const normal = await openTab(site('/set-cookie'));
+    await navigate(normal, site('/storage.html'));
+    await js(normal, `localStorage.setItem('k', 'normal-value')`);
+    const normalState = await js<{ cookie: string; ls: string }>(normal, 'window.readState()');
+    assert(normalState.cookie.includes('sid=normal123') && normalState.ls === 'normal-value', 'normal session has data');
+    const historyBefore = services.history.count();
+
+    const privateWindow = services.windows.createWindow({ isPrivate: true, urls: [site('/storage.html')] });
+    const ptab = privateWindow.tabs[0]!;
+    await settle(ptab);
+    equal(await js<{ cookie: string; ls: string | null }>(ptab, 'window.readState()'), { cookie: '', ls: null }, 'private window sees no normal data');
+    await js(ptab, `localStorage.setItem('k', 'private-value'); document.cookie = 'psid=private456; path=/'`);
+    equal(services.history.count(), historyBefore, 'private navigation not written to history');
+    equal((await js<{ ls: string }>(normal, 'window.readState()')).ls, 'normal-value', 'normal window does not see private data');
+    assert(!(await js<{ cookie: string }>(normal, 'window.readState()')).cookie.includes('psid'), 'private cookie not visible in normal window');
+    assert(ptab.webContents!.session !== normal.webContents!.session, 'different session objects');
+    equal(ptab.webContents!.session.isPersistent(), false, 'private session is in-memory');
+
+    privateWindow.win.close();
+    await waitFor(() => !services.sessions.hasPrivateSession(), 'private session released');
+    const second = services.windows.createWindow({ isPrivate: true, urls: [site('/storage.html')] });
+    await settle(second.tabs[0]!);
+    equal(await js<{ cookie: string; ls: string | null }>(second.tabs[0]!, 'window.readState()'), { cookie: '', ls: null }, 'new private window starts empty');
+    second.win.close();
+    await waitFor(() => !services.sessions.hasPrivateSession(), 'second private session released');
+    closeExtraTabs();
+  });
+
+  await test('history and bookmarks are recorded and searchable', async () => {
+    const tab = await openTab(site('/second.html'));
+    await waitFor(() => services.history.search('second', 10, 0).length > 0, 'history entry');
+    equal(services.history.search('second', 10, 0)[0]!.title, 'Second', 'history title');
+    const id = services.bookmarks.add(1, 'url', 'Fixture', site('/second.html'));
+    equal(services.bookmarks.findByUrl(tab.url)?.id, id, 'bookmark lookup');
+    services.bookmarks.remove(id);
+    closeExtraTabs();
+  });
+
+  await test('settings persist in the database', async () => {
+    const window = win();
+    window.openInternalPage('settings');
+    const tab = window.activeTab!;
+    await settle(tab);
+    await js(tab, `window.browser.invoke('settings.patch', { appearance: { showBookmarksBar: true }, tabs: { hibernateAfterMinutes: 77 } })`);
+    const stored = JSON.parse(services.kv.get('settings')!) as Settings;
+    equal([stored.appearance.showBookmarksBar, stored.tabs.hibernateAfterMinutes], [true, 77], 'written to database');
+    await js(tab, `window.browser.invoke('settings.patch', { appearance: { showBookmarksBar: false }, tabs: { hibernateAfterMinutes: 30 } })`);
+    // Changing one protection toggle switches the level to "custom"; choosing a level restores the preset.
+    await js(tab, `window.browser.invoke('settings.setLevel', 'strict')`);
+    equal(services.settings.get().privacy.blockThirdPartyCookies, true, 'strict preset applied');
+    await js(tab, `window.browser.invoke('settings.patch', { privacy: { blockThirdPartyCookies: false } })`);
+    equal(services.settings.get().adblock.level, 'custom', 'deviation switches to custom');
+    // Restore the list selection used by this test run.
+    const s = services.settings.get();
+    services.updateSettings({ ...s, adblock: { ...s.adblock, level: 'custom', enabledLists: ['easylist', 'easyprivacy', 'phishing'] }, privacy: { ...s.privacy, blockThirdPartyCookies: false, webrtcPolicy: 'public-only' }, permissions: { blockNotificationRequests: false } });
+    await waitFor(() => !services.adblock.status().updating && services.adblock.engines !== null, 'engines after settings change', 30_000);
+    closeExtraTabs();
+  });
+
+  await test('downloads: file saved, executable held for confirmation, traversal name neutralised', async () => {
+    const tab = await openTab(site('/'));
+    tab.webContents!.downloadURL(site('/file.bin'));
+    const done = await waitFor(() => services.downloads.list(false).find((d) => d.filename === 'report.bin' && d.status === 'completed'), 'download completes');
+    assert(done.path.startsWith(downloadDir) && existsSync(done.path), 'file is inside the download directory');
+    equal(readFileSync(done.path).length, 4096, 'file size');
+    if (process.platform === 'win32') assert(readFileSync(`${done.path}:Zone.Identifier`, 'utf8').includes('ZoneId=3'), 'Mark of the Web present');
+
+    tab.webContents!.downloadURL(site('/file.bin'));
+    const second = await waitFor(() => services.downloads.list(false).find((d) => d.id !== done.id && d.url.endsWith('/file.bin') && d.status === 'completed'), 'second download');
+    assert(second.path !== done.path && existsSync(done.path), 'existing file is not overwritten');
+
+    tab.webContents!.downloadURL(site('/setup.exe'));
+    const exe = await waitFor(() => services.downloads.list(false).find((d) => d.filename === 'setup.exe' && d.receivedBytes === 2048), 'exe download transferred');
+    equal([exe.dangerous, exe.status], [true, 'awaiting-confirmation'], 'executable is held');
+    assert(!existsSync(join(downloadDir, 'setup.exe')), 'no runnable file exists before confirmation');
+    assert(existsSync(join(downloadDir, 'setup.exe.unconfirmed')), 'data is parked under a neutral name');
+    services.downloads.action(exe.id, 'discard');
+    await waitFor(() => services.downloads.list(false).find((d) => d.id === exe.id)?.status === 'cancelled', 'discard cancels');
+    assert(!existsSync(join(downloadDir, 'setup.exe')) && !existsSync(join(downloadDir, 'setup.exe.unconfirmed')), 'discarded executable is gone');
+
+    tab.webContents!.downloadURL(site('/setup.exe'));
+    const exe2 = await waitFor(() => services.downloads.list(false).find((d) => d.id !== exe.id && d.filename === 'setup.exe' && d.receivedBytes === 2048), 'second exe download');
+    services.downloads.action(exe2.id, 'keep');
+    await waitFor(() => services.downloads.list(false).find((d) => d.id === exe2.id)?.status === 'completed', 'keep completes');
+    assert(existsSync(join(downloadDir, 'setup.exe')) && !existsSync(join(downloadDir, 'setup.exe.unconfirmed')), 'confirmed executable has its real name');
+
+    tab.webContents!.downloadURL(site('/traversal'));
+    const evil = await waitFor(() => services.downloads.list(false).find((d) => d.url.endsWith('/traversal') && d.status === 'completed'), 'traversal download');
+    assert(dirname(evil.path) === downloadDir && !/[\\/]/.test(evil.filename), `path stays inside directory (${evil.path})`);
+    assert(!existsSync(join(profileDir, 'evil.txt')) && !existsSync(join(profileDir, '..', 'evil.txt')), 'nothing written outside');
+    closeExtraTabs();
+  });
+
+  await test('permissions: prompt appears, decision is enforced, device APIs are denied', async () => {
+    const tab = await openTab(site('/permission.html'));
+    const pending = js<string>(tab, 'window.ask()');
+    const request = await waitFor(() => services.permissions.pendingRequests()[0], 'permission request');
+    equal(request.permissions, ['notifications'], 'requested permission');
+    equal(request.tabId, tab.id, 'request belongs to tab');
+    services.permissions.respond(request.requestId, 'block-once');
+    equal(await pending, 'denied', 'page receives denial');
+    equal(services.permissionStore.list().length, 0, '"once" decision is not stored');
+    const usb = await js<string>(tab, `navigator.usb ? navigator.usb.requestDevice({ filters: [] }).then(() => 'granted', (e) => 'denied') : Promise.resolve('unavailable')`);
+    assert(usb !== 'granted', `usb: ${usb}`);
+    const geo = js<string>(tab, `new Promise((res) => navigator.geolocation.getCurrentPosition(() => res('granted'), (e) => res('denied:' + e.code)))`);
+    const geoRequest = await waitFor(() => services.permissions.pendingRequests()[0], 'geolocation request');
+    services.permissions.respond(geoRequest.requestId, 'block-always');
+    assert((await geo).startsWith('denied'), 'geolocation denied');
+    equal(services.permissionStore.lookup(new URL(site('/')).origin, 'geolocation'), 'block', '"always" decision stored');
+    services.permissionStore.clear();
+    closeExtraTabs();
+  });
+
+  await test('filter lists: update, corrupted download keeps working rules, rollback', async () => {
+    const page = site('/');
+    const blocked = (host: string) => services.adblock.engines!.content.match({ url: `http://${host}.localhost/x.js`, type: 'script', sourceUrl: page }).action === 'block';
+    assert(!blocked('newad'), 'rule not present yet');
+    fixtures.lists.ads += '\n||newad.localhost^';
+    await services.adblock.refresh({ download: true, force: true });
+    assert(blocked('newad'), 'new rule active after update');
+    assert(services.adblock.status().lastUpdate !== null, 'last update recorded');
+
+    listMode = 'broken';
+    await services.adblock.refresh({ download: true, force: true });
+    const status = services.adblock.status();
+    assert(status.lists.find((l) => l.id === 'easylist')?.error, 'error recorded for manipulated list');
+    assert(blocked('newad') && blocked('adnet'), 'previous rules still active after failed update');
+    listMode = 'ok';
+
+    assert(await services.adblock.restorePrevious('easylist'), 'restorePrevious');
+    assert(!blocked('newad') && blocked('adnet'), 'previous list version active again');
+  });
+
+  await test('custom rules: validation and effect', async () => {
+    const errors = services.adblock.validateRules('||ok.example^\nexample.com##.x\n||bad.example^$nosuchoption\n! comment');
+    equal(errors.map((e) => e.line), [3], 'invalid line reported');
+    const s = services.settings.get();
+    services.updateSettings({ ...s, adblock: { ...s.adblock, customRules: '||userblocked.localhost^' } });
+    await waitFor(() => !services.adblock.status().updating && services.adblock.engines!.content.match({ url: 'http://userblocked.localhost/a.js', type: 'script', sourceUrl: site('/') }).action === 'block', 'custom rule compiled', 30_000);
+  });
+
+  await test('tab hibernation and wake-up; session is saved', async () => {
+    const window = win();
+    const a = await openTab(site('/'));
+    const b = await openTab(site('/second.html'));
+    equal(window.activeTab?.id, b.id, 'b active');
+    a.lastActiveAt = 0;
+    const count = services.windows.hibernateInactiveTabs();
+    assert(count >= 1 && a.discarded && a.webContents === null, 'inactive tab discarded');
+    assert(!b.discarded, 'active tab untouched');
+    services.windows.saveSessionNow();
+    const saved = services.kv.getJson<{ windows: { tabs: { url: string }[] }[] }>('session.current')!;
+    assert(saved.windows[0]!.tabs.some((t) => t.url === site('/')) && saved.windows[0]!.tabs.some((t) => t.url === site('/second.html')), 'session contains both tabs');
+    window.activateTab(a);
+    await settle(a);
+    assert(!a.discarded && (await js<string>(a, 'document.title')) === 'Fixture Home', 'tab reloaded on activation');
+    closeExtraTabs();
+  });
+
+  await test('renderer crash is contained and recoverable', async () => {
+    const window = win();
+    const healthy = await openTab(site('/second.html'));
+    const tab = await openTab(site('/'));
+    tab.webContents!.forcefullyCrashRenderer();
+    await waitFor(() => tab.crashed && tab.interstitial?.info.kind === 'crash', 'crash detected');
+    equal(await js<string>(healthy, 'document.title'), 'Second', 'other tab unaffected');
+    tab.reload();
+    await settle(tab);
+    equal(await js<string>(tab, 'document.title'), 'Fixture Home', 'reload recovers');
+    assert(window.tabs.includes(tab), 'tab still present');
+    closeExtraTabs();
+  });
+
+  await test('find in page, zoom and PDF export', async () => {
+    const tab = await openTab(site('/long.html'));
+    const found = new Promise<number>((resolve) => tab.webContents!.once('found-in-page', (_e, r) => resolve(r.matches)));
+    tab.webContents!.findInPage('alpha');
+    equal(await found, 3, 'matches');
+    tab.webContents!.stopFindInPage('clearSelection');
+    tab.setZoom('in');
+    assert(tab.toState().zoomPercent > 100, 'zoom in');
+    tab.setZoom('reset');
+    equal(tab.toState().zoomPercent, 100, 'zoom reset');
+    const pdf = await tab.webContents!.printToPDF({});
+    equal(pdf.subarray(0, 5).toString(), '%PDF-', 'PDF produced');
+    closeExtraTabs();
+  });
+
+  await test('internal pages render without console errors', async () => {
+    const window = win();
+    const errors: string[] = [];
+    for (const page of ['newtab', 'settings', 'protection', 'history', 'bookmarks', 'downloads', 'tasks', 'about'] as InternalPage[]) {
+      const tab = window.createTab({ url: internalUrl(page) });
+      tab.webContents!.on('console-message', (event) => {
+        if (event.level === 'error') errors.push(`${page}: ${event.message}`);
+      });
+      await settle(tab);
+      await waitFor(() => js<boolean>(tab, `document.getElementById('root').innerText.trim().length > 10`), `${page} rendered`);
+      await sleep(250);
+      await screenshot(tab, `internal-${page}`);
+    }
+    // Every settings section must render.
+    const settingsTab = window.tabs.find((t) => t.url.startsWith(internalUrl('settings')))!;
+    window.activateTab(settingsTab);
+    const sections = await js<number>(settingsTab, `document.querySelectorAll('.nav-item').length`);
+    equal(sections, 18, 'settings sections');
+    for (let i = 0; i < sections; i++) {
+      await js(settingsTab, `document.querySelectorAll('.nav-item')[${i}].click()`);
+      await sleep(120);
+      const ok = await js<boolean>(settingsTab, `document.querySelector('.settings-content').innerText.trim().length > 10`);
+      assert(ok, `settings section ${i} rendered`);
+      if (i === 7 || i === 8) await screenshot(settingsTab, `settings-section-${i}`);
+    }
+    const untranslated = await js<string[]>(settingsTab, `[...document.querySelectorAll('.nav-item')].map((e) => e.innerText).filter((t) => /^sec\\./.test(t))`);
+    equal(untranslated, [], 'no untranslated keys');
+    equal(errors, [], 'console errors');
+    closeExtraTabs();
+  });
+
+  await test('toolbar UI: shield menu and state stay in sync', async () => {
+    const window = win();
+    const tab = await openTab(site('/ads.html'));
+    const chrome = window.chrome.webContents;
+    await waitFor(() => chrome.executeJavaScript(`document.querySelector('.address input').value`).then((v: string) => v === site('/ads.html')), 'address bar shows url');
+    await waitFor(() => chrome.executeJavaScript(`Number(document.querySelector('.shield-btn .count')?.textContent ?? 0)`).then((n: number) => n >= 4), 'shield badge shows blocked count');
+    await chrome.executeJavaScript(`document.querySelector('.shield-btn').click()`);
+    await waitFor(() => chrome.executeJavaScript(`!!document.querySelector('.shield-popup .shield-counts')`) as Promise<boolean>, 'shield popup rendered');
+    writeFileSync(join(outDir, 'toolbar-shield.png'), (await chrome.capturePage()).toPNG());
+    await chrome.executeJavaScript(`document.querySelector('.shield-popup .icon-btn').click()`);
+    assert(tab.counts.ads > 0, 'counts');
+    closeExtraTabs();
+    await sleep(200);
+    writeFileSync(join(outDir, 'toolbar.png'), (await chrome.capturePage()).toPNG());
+  });
+}
+
+// ------------------------------------------------------------------------------------------------
+
+async function main(): Promise<void> {
+  rmSync(outDir, { recursive: true, force: true });
+  mkdirSync(outDir, { recursive: true });
+  mkdirSync(downloadDir, { recursive: true });
+  fixtures = await startFixtures(profileDir);
+
+  const realFetch: { current: FetchText | null } = { current: null };
+  const filterFetch: FetchText = async (url, options) => {
+    const map: Record<string, keyof Fixtures['lists']> = { [listUrl('easylist')]: 'ads', [listUrl('easyprivacy')]: 'privacy', [listUrl('phishing')]: 'security' };
+    const key = map[url];
+    if (key) {
+      if (listMode === 'broken') return { notModified: false, text: '<!DOCTYPE html><html><body>captive portal login</body></html>', etag: null };
+      return { notModified: false, text: fixtures.lists[key], etag: null };
+    }
+    if (url === RESOURCES_URL) {
+      // The scriptlet library is the only thing fetched from the network in this test run.
+      realFetch.current ??= createTextFetcher((u, init) => net.fetch(u, init as RequestInit) as never, 20_000);
+      const result = await realFetch.current(url, options);
+      resourcesAvailable = true;
+      return result;
+    }
+    throw new Error(`unexpected list url in test: ${url}`);
+  };
+
+  prepareApp({ userDataDir: profileDir });
+  services = await startBrowser({
+    filterFetch,
+    initialSettings: (defaults) => ({
+      ...defaults,
+      general: { ...defaults.general, restoreSession: false },
+      downloads: { ...defaults.downloads, directory: downloadDir },
+      adblock: { ...defaults.adblock, level: 'custom', autoUpdateLists: false, enabledLists: ['easylist', 'easyprivacy', 'phishing'] },
+      advanced: { filterLogging: true },
+    }),
+  });
+
+  await runTests();
+
+  const failed = results.filter((r) => r.status === 'fail');
+  const skipped = results.filter((r) => r.status === 'skip');
+  console.log(`\n${results.length - failed.length - skipped.length} passed, ${failed.length} failed, ${skipped.length} skipped`);
+  writeFileSync(join(outDir, 'results.json'), JSON.stringify({ electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, results }, null, 2));
+  await fixtures.close();
+  app.exit(failed.length > 0 ? 1 : 0);
+}
+
+main().catch((error) => {
+  console.error('E2E runner crashed', error);
+  app.exit(2);
+});

@@ -1,0 +1,203 @@
+import { useState } from 'react';
+import type { SearchEngine, Settings, SettingsPatch } from '@browser/shared';
+import { call, useQuery } from '../api.js';
+import { Card, Section, SelectSetting, Setting, TextSetting, ToggleSetting } from '../components.js';
+import { Icon } from '../icons.js';
+import type { Translate } from '../i18n.js';
+
+export interface SectionProps {
+  s: Settings;
+  patch: (p: SettingsPatch) => void;
+  t: Translate;
+}
+
+export function General({ s, patch, t }: SectionProps) {
+  return (
+    <Card>
+      <SelectSetting
+        label={t('set.language')}
+        value={s.general.language}
+        onChange={(language) => patch({ general: { language } })}
+        options={[
+          { value: 'system', label: t('set.language.system') },
+          { value: 'de', label: 'Deutsch' },
+          { value: 'en', label: 'English' },
+        ]}
+      />
+      <ToggleSetting label={t('set.restoreSession')} desc={t('set.restoreSession.desc')} checked={s.general.restoreSession} onChange={(restoreSession) => patch({ general: { restoreSession } })} />
+    </Card>
+  );
+}
+
+export function Appearance({ s, patch, t }: SectionProps) {
+  return (
+    <Card>
+      <SelectSetting
+        label={t('set.theme')}
+        value={s.appearance.theme}
+        onChange={(theme) => patch({ appearance: { theme } })}
+        options={[
+          { value: 'system', label: t('set.theme.system') },
+          { value: 'light', label: t('set.theme.light') },
+          { value: 'dark', label: t('set.theme.dark') },
+        ]}
+      />
+      <ToggleSetting label={t('set.bookmarksBar')} desc="Ctrl+Shift+B" checked={s.appearance.showBookmarksBar} onChange={(showBookmarksBar) => patch({ appearance: { showBookmarksBar } })} />
+    </Card>
+  );
+}
+
+export function Startup({ s, patch, t }: SectionProps) {
+  return (
+    <Card>
+      <TextSetting
+        label={t('set.homepage')}
+        desc={t('set.homepage.desc')}
+        value={s.startup.homepage}
+        placeholder="https://"
+        onCommit={(homepage) => patch({ startup: { homepage: homepage && !/^[a-z]+:\/\//i.test(homepage) ? `https://${homepage}` : homepage } })}
+      />
+      <ToggleSetting label={t('set.newTabHomepage')} checked={s.startup.newTabShowsHomepage} disabled={!s.startup.homepage} onChange={(newTabShowsHomepage) => patch({ startup: { newTabShowsHomepage } })} />
+    </Card>
+  );
+}
+
+export function Search({ s, patch, t }: SectionProps) {
+  const engines = useQuery('search.engines', null, [s.search.customEngines.length]).data ?? [];
+  const [name, setName] = useState('');
+  const [url, setUrl] = useState('');
+  const valid = name.trim() !== '' && /^https?:\/\/.+%s/.test(url);
+  const add = () => {
+    const engine: SearchEngine = { id: `user-${Date.now().toString(36)}`, name: name.trim(), url: url.trim() };
+    patch({ search: { customEngines: [...s.search.customEngines, engine] } });
+    setName('');
+    setUrl('');
+  };
+  return (
+    <>
+      <Card>
+        <SelectSetting
+          label={t('set.searchEngine')}
+          desc={t('set.searchEngine.desc')}
+          value={s.search.defaultEngine}
+          onChange={(defaultEngine) => patch({ search: { defaultEngine } })}
+          options={engines.map((e) => ({ value: e.id, label: e.name }))}
+        />
+        <ToggleSetting label={t('set.suggestions')} desc={t('set.suggestions.desc')} checked={s.search.suggestions} onChange={(suggestions) => patch({ search: { suggestions } })} />
+      </Card>
+      <Section title={t('set.customEngines')} hint={t('set.customEngines.desc')}>
+        <Card>
+          {s.search.customEngines.map((e) => (
+            <div className="list-row" key={e.id}>
+              <span style={{ width: 160 }} className="ellipsis">
+                {e.name}
+              </span>
+              <span className="grow ellipsis muted mono selectable">{e.url}</span>
+              <button className="icon-btn small" title={t('common.delete')} onClick={() => patch({ search: { customEngines: s.search.customEngines.filter((x) => x.id !== e.id) } })}>
+                <Icon name="trash" size={13} />
+              </button>
+            </div>
+          ))}
+          <div className="list-row">
+            <input className="input" style={{ width: 160 }} placeholder={t('common.name')} value={name} onChange={(e) => setName(e.target.value)} />
+            <input className="input grow" placeholder="https://example.org/search?q=%s" value={url} spellCheck={false} onChange={(e) => setUrl(e.target.value)} />
+            <button className="btn" disabled={!valid} onClick={add}>
+              {t('common.add')}
+            </button>
+          </div>
+        </Card>
+      </Section>
+    </>
+  );
+}
+
+export function Tabs({ s, patch, t }: SectionProps) {
+  return (
+    <Card>
+      <ToggleSetting label={t('set.hibernate')} desc={t('set.hibernate.desc')} checked={s.tabs.hibernateInactive} onChange={(hibernateInactive) => patch({ tabs: { hibernateInactive } })} />
+      <Setting label={t('set.hibernateAfter')}>
+        <input
+          className="input num"
+          type="number"
+          min={1}
+          max={1440}
+          style={{ width: 90 }}
+          value={s.tabs.hibernateAfterMinutes}
+          disabled={!s.tabs.hibernateInactive}
+          onChange={(e) => patch({ tabs: { hibernateAfterMinutes: Number(e.target.value) || 30 } })}
+        />
+      </Setting>
+      <ToggleSetting label={t('set.tabNextToCurrent')} checked={s.tabs.openNewTabNextToCurrent} onChange={(openNewTabNextToCurrent) => patch({ tabs: { openNewTabNextToCurrent } })} />
+    </Card>
+  );
+}
+
+export function Downloads({ s, patch, t }: SectionProps) {
+  return (
+    <Card>
+      <Setting label={t('set.downloadDir')} desc={<span className="selectable mono">{s.downloads.directory || t('set.downloadDir.default')}</span>}>
+        {s.downloads.directory && (
+          <button className="btn" onClick={() => patch({ downloads: { directory: '' } })}>
+            {t('common.reset')}
+          </button>
+        )}
+        <button className="btn" onClick={() => void call('settings.chooseDownloadDirectory', null)}>
+          {t('common.choose')}
+        </button>
+      </Setting>
+      <ToggleSetting label={t('set.askWhere')} checked={s.downloads.askWhereToSave} onChange={(askWhereToSave) => patch({ downloads: { askWhereToSave } })} />
+      <ToggleSetting label={t('set.warnExe')} desc={t('set.warnExe.desc')} checked={s.downloads.warnExecutables} onChange={(warnExecutables) => patch({ downloads: { warnExecutables } })} />
+    </Card>
+  );
+}
+
+export function Privacy({ s, patch, t }: SectionProps) {
+  return (
+    <>
+      <div className="notice">{t('set.privacy.statement')}</div>
+      <Card>
+        <ToggleSetting label={t('set.history')} desc={t('set.history.desc')} checked={s.privacy.historyEnabled} onChange={(historyEnabled) => patch({ privacy: { historyEnabled } })} />
+        <ToggleSetting label={t('set.stripParams')} desc={t('set.stripParams.desc')} checked={s.privacy.stripTrackingParams} onChange={(stripTrackingParams) => patch({ privacy: { stripTrackingParams } })} />
+        <ToggleSetting label={t('set.gpc')} desc={t('set.gpc.desc')} checked={s.privacy.sendGpc} onChange={(sendGpc) => patch({ privacy: { sendGpc } })} />
+        <ToggleSetting
+          label={t('set.thirdPartyCookies')}
+          desc={t('set.thirdPartyCookies.desc')}
+          checked={s.privacy.blockThirdPartyCookies}
+          onChange={(blockThirdPartyCookies) => patch({ privacy: { blockThirdPartyCookies } })}
+        />
+        <SelectSetting
+          label={t('set.webrtc')}
+          desc={t('set.webrtc.desc')}
+          value={s.privacy.webrtcPolicy}
+          onChange={(webrtcPolicy) => patch({ privacy: { webrtcPolicy } })}
+          options={[
+            { value: 'default', label: t('set.webrtc.default') },
+            { value: 'public-only', label: t('set.webrtc.public') },
+            { value: 'disable-non-proxied', label: t('set.webrtc.strict') },
+          ]}
+        />
+        <ToggleSetting label={t('set.clearOnExit')} desc={t('set.clearOnExit.desc')} checked={s.privacy.clearDataOnExit} onChange={(clearDataOnExit) => patch({ privacy: { clearDataOnExit } })} />
+      </Card>
+      <div className="notice">{t('set.fingerprint.note')}</div>
+    </>
+  );
+}
+
+export function Security({ s, patch, t }: SectionProps) {
+  return (
+    <>
+      <Card>
+        <ToggleSetting label={t('set.httpsFirst')} desc={t('set.httpsFirst.desc')} checked={s.security.httpsFirst} onChange={(httpsFirst) => patch({ security: { httpsFirst } })} />
+        <ToggleSetting label={t('set.dangerous')} desc={t('set.dangerous.desc')} checked={s.security.blockDangerousSites} onChange={(blockDangerousSites) => patch({ security: { blockDangerousSites } })} />
+        <ToggleSetting
+          label={t('set.lookalike')}
+          desc={t('set.lookalike.desc')}
+          checked={s.security.lookalikeWarning}
+          disabled={!s.security.blockDangerousSites}
+          onChange={(lookalikeWarning) => patch({ security: { lookalikeWarning } })}
+        />
+      </Card>
+      <div className="notice">{t('set.security.note')}</div>
+    </>
+  );
+}

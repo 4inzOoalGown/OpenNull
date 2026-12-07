@@ -1,0 +1,43 @@
+// Builds every bundle of the desktop app:
+//   dist/main      – main process + filter compiler (esbuild, CommonJS)
+//   dist/preload   – sandbox-compatible single-file preloads (esbuild)
+//   dist/renderer  – React UI (Vite)
+//   dist/e2e       – end-to-end test runner (only with --e2e)
+import { build as esbuild } from 'esbuild';
+import { build as viteBuild } from 'vite';
+import { rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const app = join(root, 'apps', 'desktop');
+const dist = join(app, 'dist');
+const production = process.argv.includes('--production');
+const withE2e = process.argv.includes('--e2e');
+const started = Date.now();
+
+rmSync(dist, { recursive: true, force: true });
+
+const common = {
+  bundle: true,
+  format: 'cjs',
+  platform: 'node',
+  target: 'node24',
+  external: ['electron'],
+  sourcemap: production ? false : 'linked',
+  minify: production,
+  legalComments: 'none',
+  logLevel: 'warning',
+  define: { 'process.env.NODE_ENV': JSON.stringify(production ? 'production' : 'development') },
+  outExtension: { '.js': '.cjs' },
+};
+
+await Promise.all([
+  esbuild({ ...common, entryPoints: [join(app, 'src/main/main.ts'), join(app, 'src/main/filter-worker.ts')], outdir: join(dist, 'main') }),
+  esbuild({ ...common, target: 'chrome140', entryPoints: [join(app, 'src/preload/content.ts'), join(app, 'src/preload/internal.ts')], outdir: join(dist, 'preload') }),
+  withE2e ? esbuild({ ...common, entryPoints: [join(root, 'tests/e2e/runner.ts')], outdir: join(dist, 'e2e') }) : Promise.resolve(),
+]);
+
+await viteBuild({ configFile: join(app, 'vite.config.mts'), mode: production ? 'production' : 'development', logLevel: 'warn' });
+
+console.log(`build finished in ${((Date.now() - started) / 1000).toFixed(1)} s${production ? ' (production)' : ''}`);
