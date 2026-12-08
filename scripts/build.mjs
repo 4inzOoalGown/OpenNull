@@ -5,9 +5,10 @@
 //   dist/e2e       – end-to-end test runner (only with --e2e)
 import { build as esbuild } from 'esbuild';
 import { build as viteBuild } from 'vite';
-import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { collectLicenses, renderLicenses } from './third-party-licenses.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const app = join(root, 'apps', 'desktop');
@@ -32,9 +33,15 @@ const common = {
   outExtension: { '.js': '.cjs' },
 };
 
+// Every module the shipped bundles contain, for the licence file below (the test runner bundle is not shipped).
+const bundledModules = new Set();
+const shipped = (result) => {
+  for (const input of Object.keys(result.metafile.inputs)) bundledModules.add(join(process.cwd(), input)); // metafile paths are relative to the working directory
+};
+
 await Promise.all([
-  esbuild({ ...common, entryPoints: [join(app, 'src/main/main.ts'), join(app, 'src/main/filter-worker.ts')], outdir: join(dist, 'main') }),
-  esbuild({ ...common, target: 'chrome140', entryPoints: [join(app, 'src/preload/content.ts'), join(app, 'src/preload/internal.ts')], outdir: join(dist, 'preload') }),
+  esbuild({ ...common, metafile: true, entryPoints: [join(app, 'src/main/main.ts'), join(app, 'src/main/filter-worker.ts')], outdir: join(dist, 'main') }).then(shipped),
+  esbuild({ ...common, metafile: true, target: 'chrome140', entryPoints: [join(app, 'src/preload/content.ts'), join(app, 'src/preload/internal.ts')], outdir: join(dist, 'preload') }).then(shipped),
   // Named entries keep the output flat (dist/e2e/<name>.cjs) although the sources live in different folders;
   // the bundles locate preloads and renderer files relative to their own directory.
   withE2e
@@ -50,6 +57,26 @@ const baselineManifest = join(app, 'baseline', 'manifest.json');
 if (existsSync(baselineManifest)) copyFileSync(baselineManifest, join(dist, 'assets', 'baseline-manifest.json'));
 else if (production) throw new Error('production build without filter baseline – run "npm run baseline" first');
 
-await viteBuild({ configFile: join(app, 'vite.config.mts'), mode: production ? 'production' : 'development', logLevel: 'warn' });
+await viteBuild({
+  configFile: join(app, 'vite.config.mts'),
+  mode: production ? 'production' : 'development',
+  logLevel: 'warn',
+  plugins: [
+    {
+      name: 'collect-bundled-modules',
+      generateBundle(_options, bundle) {
+        for (const chunk of Object.values(bundle)) {
+          if (chunk.type !== 'chunk') continue;
+          for (const id of chunk.moduleIds ?? Object.keys(chunk.modules ?? {})) bundledModules.add(id);
+        }
+      },
+    },
+  ],
+});
+
+// MIT, BSD, ISC and MPL ask to keep the licence notices with every copy; the minified bundles drop them.
+const packages = collectLicenses(bundledModules);
+writeFileSync(join(dist, 'assets', 'THIRD_PARTY_LICENSES.txt'), renderLicenses(packages));
+console.log(`third-party licences: ${packages.length} packages (${[...new Set(packages.map((p) => p.license))].sort().join(', ')})`);
 
 console.log(`build finished in ${((Date.now() - started) / 1000).toFixed(1)} s${production ? ' (production)' : ''}`);

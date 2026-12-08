@@ -30,5 +30,6 @@ describe('packaging (PKG-001)', () => {
     const targets = (config.extraResources ?? []).map((r) => [r.from, r.to]);
     expect(targets).toContainEqual(['../../LICENSE', 'licenses/LICENSE.txt']);
     expect(targets).toContainEqual(['../../THIRD_PARTY_NOTICES.md', 'licenses/THIRD_PARTY_NOTICES.md']);
+    expect(targets).toContainEqual(['dist/assets/THIRD_PARTY_LICENSES.txt', 'licenses/THIRD_PARTY_LICENSES.txt']);
   });
 });

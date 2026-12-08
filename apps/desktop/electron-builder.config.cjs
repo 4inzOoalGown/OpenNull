@@ -22,6 +22,8 @@ module.exports = {
     // GPL-3.0 section 4 and the licences of the shipped components: the texts travel with every package.
     { from: '../../LICENSE', to: 'licenses/LICENSE.txt' },
     { from: '../../THIRD_PARTY_NOTICES.md', to: 'licenses/THIRD_PARTY_NOTICES.md' },
+    // Written by scripts/build.mjs: full notices of the npm packages inside the bundles.
+    { from: 'dist/assets/THIRD_PARTY_LICENSES.txt', to: 'licenses/THIRD_PARTY_LICENSES.txt' },
   ],
   asar: true,
   compression: 'normal',
