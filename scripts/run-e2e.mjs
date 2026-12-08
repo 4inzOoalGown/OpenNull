@@ -40,6 +40,7 @@ const SUITES = [
   firstStart('timeout'),
   firstStart('corrupt-cache'),
   firstStart('corrupt-baseline'),
+  firstStart('partial-baseline'),
   firstStart('hung-compiler'),
   restart('session'),
   restart('crash', true),

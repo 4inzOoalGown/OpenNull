@@ -7,6 +7,8 @@
  *   FIRSTSTART_MODE=timeout   no baseline, list servers unreachable: browser stays usable and reports "not protected"
  *   FIRSTSTART_MODE=corrupt-cache     the profile's compiled engine is damaged: it is rebuilt, pages wait meanwhile
  *   FIRSTSTART_MODE=corrupt-baseline  the shipped engine is damaged: refused, engines are built from the shipped lists
+ *   FIRSTSTART_MODE=partial-baseline  one default list is not shipped (as Peter Lowe's list): the shipped engines protect at
+ *                                     once, the missing list is downloaded and the engines are rebuilt with it
  *   FIRSTSTART_MODE=hung-compiler     the compiler process never answers: pages are released after the timeout,
  *                                     the compiler is stopped, the browser reports the problem and stays usable
  */
@@ -85,18 +87,19 @@ async function loadAdsPage(): Promise<{ tab: Tab; ms: number }> {
 const js = <T>(tab: Tab, code: string) => tab.webContents!.executeJavaScript(code, true) as Promise<T>;
 
 /** Lists as a build machine would see them, compiled into a baseline directory. */
-async function buildTestBaseline(): Promise<{ manifestPath: string; dataDir: string }> {
+async function buildTestBaseline(defs = DEFS): Promise<{ manifestPath: string; dataDir: string }> {
   const store = new FilterStore(join(profileDir, 'baseline-build'));
+  const request: CompileRequest = { ...REQUEST, lists: defs.map((d) => ({ id: d.id, category: d.category })) };
   const fetchText: FetchText = async (url) => {
-    const def = DEFS.find((d) => d.url === url);
+    const def = defs.find((d) => d.url === url);
     if (!def) throw new Error(`unexpected url ${url}`);
     return { notModified: false, text: fixtures.lists[LIST_KEYS[def.id as keyof typeof LIST_KEYS]], etag: null };
   };
-  await new FilterListManager(store, fetchText).updateAll(DEFS, { force: true, maxAgeHours: 0 });
+  await new FilterListManager(store, fetchText).updateAll(defs, { force: true, maxAgeHours: 0 });
   const library = loadScriptletLibrary(PATHS.scriptletLibrary);
-  compileEngines(store, REQUEST, engineFactory, library);
+  compileEngines(store, request, engineFactory, library);
   const dataDir = join(profileDir, 'baseline');
-  createBaseline(store, dataDir, DEFS, REQUEST, engineFactory, library.sha256);
+  createBaseline(store, dataDir, defs, request, engineFactory, library.sha256);
   return { manifestPath: join(dataDir, 'manifest.json'), dataDir };
 }
 
@@ -127,7 +130,21 @@ async function main(): Promise<void> {
     if (!def) throw new Error(`unexpected url ${url}`);
     return { notModified: false, text: fixtures.lists[LIST_KEYS[def.id as keyof typeof LIST_KEYS]], etag: null };
   };
-  const baseline = mode === 'baseline' || mode === 'corrupt-baseline' ? await buildTestBaseline() : null;
+  // The list servers answer at once (used where the test needs a download to succeed).
+  const online: FetchText = async (url) => {
+    fetchCalls += 1;
+    const def = DEFS.find((d) => d.url === url);
+    if (!def) throw new Error(`unexpected url ${url}`);
+    return { notModified: false, text: fixtures.lists[LIST_KEYS[def.id as keyof typeof LIST_KEYS]], etag: null };
+  };
+  // partial-baseline: EasyPrivacy plays the list that may not be shipped.
+  const NOT_SHIPPED = 'easyprivacy';
+  const baseline =
+    mode === 'baseline' || mode === 'corrupt-baseline'
+      ? await buildTestBaseline()
+      : mode === 'partial-baseline'
+        ? await buildTestBaseline(DEFS.filter((d) => d.id !== NOT_SHIPPED))
+        : null;
   if (mode === 'corrupt-baseline') {
     const file = join(baseline!.dataDir, 'engine-content.bin');
     const bytes = readFileSync(file);
@@ -150,7 +167,7 @@ async function main(): Promise<void> {
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
   prepareApp({ userDataDir: join(profileDir, 'profile') });
   services = await startBrowser({
-    filterFetch: mode === 'gate' || mode === 'hung-compiler' ? slow : offline,
+    filterFetch: mode === 'gate' || mode === 'hung-compiler' ? slow : mode === 'partial-baseline' ? online : offline,
     baseline,
     filterWorker,
     readyTimeoutMs: mode === 'timeout' || mode === 'hung-compiler' ? 1500 : 20_000,
@@ -187,6 +204,29 @@ async function main(): Promise<void> {
       const tab = services.windows.windows[0]!.createTab({ url: fixtures.url('malware', '/') });
       await waitFor(() => tab.interstitial !== null, 'warning page for a listed host');
       assert(!fixtures.wasRequested('malware', '/'), 'dangerous page was not requested');
+    });
+  }
+
+  if (mode === 'partial-baseline') {
+    await test('first start with a list that is not shipped: protected at once, the list is downloaded and compiled in', async () => {
+      assert(services.adblock.engines !== null, 'engines exist when startBrowser returns');
+      equal(services.adblock.status().source, 'baseline', 'engine source right after start');
+      assert(!services.adblock.mustWait(), 'requests do not have to wait');
+      fixtures.hits.length = 0;
+      const first = await loadAdsPage();
+      assert(!fixtures.wasRequested('adnet', '/ad.js'), 'ad script was never requested (shipped list)');
+      equal(await js<unknown>(first.tab, 'window.adsEnabledSeen'), false, 'shipped scriptlet library works');
+      await waitFor(() => {
+        const status = services.adblock.status();
+        return !status.updating && status.source === 'cache' && status.lists.find((l) => l.id === NOT_SHIPPED)?.lastUpdated;
+      }, 'missing list downloaded and engines rebuilt', 30_000);
+      const status = services.adblock.status();
+      equal([status.ready, status.lastError], [true, null], 'healthy state after the download');
+      assert(status.lists.find((l) => l.id === NOT_SHIPPED)!.networkFilters > 0, 'the downloaded list contributes rules');
+      fixtures.hits.length = 0;
+      await loadAdsPage();
+      assert(!fixtures.wasRequested('tracker', '/pixel.gif'), 'tracker pixel is blocked by the downloaded list');
+      assert(!fixtures.wasRequested('adnet', '/ad.js'), 'ad script is still blocked');
     });
   }
 

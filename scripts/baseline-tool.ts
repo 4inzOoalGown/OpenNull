@@ -10,7 +10,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { engineFactory } from '@browser/adblock-engine';
-import { FILTER_CATALOG, FilterListManager, FilterStore, compileEngines, createBaseline, createTextFetcher, loadScriptletLibrary, type CompileRequest } from '@browser/filter-manager';
+import { FILTER_CATALOG, FilterListManager, bundledLists, FilterStore, compileEngines, createBaseline, createTextFetcher, loadScriptletLibrary, type CompileRequest } from '@browser/filter-manager';
 import { DEFAULT_SETTINGS, LEVEL_LISTS } from '@browser/shared';
 import { YOUTUBE_MODULE_LIST_ID, moduleRules } from '@browser/youtube-module';
 
@@ -22,21 +22,24 @@ async function main(): Promise<void> {
   try {
     const store = new FilterStore(work);
     const manager = new FilterListManager(store, createTextFetcher((url, init) => fetch(url, init as RequestInit) as never, 120_000));
-    const outcome = await manager.updateAll(FILTER_CATALOG, { force: true, maxAgeHours: 0 });
+    // Lists whose terms do not clearly allow redistribution stay out: the browser downloads them itself.
+    const shipped = bundledLists(FILTER_CATALOG);
+    const outcome = await manager.updateAll(shipped, { force: true, maxAgeHours: 0 });
     if (outcome.failed.length > 0) {
       const meta = store.readMeta();
       throw new Error(`could not download: ${outcome.failed.map((id) => `${id} (${meta.lists[id]?.error})`).join(', ')}`);
     }
     const library = loadScriptletLibrary(join(appDir, 'assets', 'scriptlets', 'resources.json'));
-    // Exactly what a fresh installation asks for, so the shipped engines are used without compiling.
+    // The default lists that may be shipped. When every default list is shipped, a fresh installation adopts these
+    // engines without compiling; otherwise it uses them until it has downloaded the rest and compiled its own.
     const request: CompileRequest = {
-      lists: FILTER_CATALOG.filter((d) => LEVEL_LISTS.standard.includes(d.id)).map((d) => ({ id: d.id, category: d.category })),
+      lists: shipped.filter((d) => LEVEL_LISTS.standard.includes(d.id)).map((d) => ({ id: d.id, category: d.category })),
       customRules: '',
       builtin: [{ id: YOUTUBE_MODULE_LIST_ID, text: moduleRules({ enabled: DEFAULT_SETTINGS.youtube.module, disabledPatches: DEFAULT_SETTINGS.youtube.disabledPatches }) }],
     };
     const meta = compileEngines(store, request, engineFactory, library);
     rmSync(outDir, { recursive: true, force: true });
-    const manifest = createBaseline(store, outDir, FILTER_CATALOG, request, engineFactory, library.sha256);
+    const manifest = createBaseline(store, outDir, shipped, request, engineFactory, library.sha256);
     writeFileSync(
       join(outDir, 'README.txt'),
       [

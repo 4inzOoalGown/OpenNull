@@ -5,7 +5,7 @@ import { parseAst } from 'rolldown/parseAst';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { engineFactory, type EngineFactory } from '@browser/adblock-engine';
 import {
-  BaselineIntegrityError, FilterListManager, FilterStore, SCRIPTLET_PIN, ScriptletIntegrityError, compileEngines, computeEngineKey, createBaseline, hasCompiledEngines, loadBaseline,
+  BaselineIntegrityError, FILTER_CATALOG, FilterListManager, FilterStore, SCRIPTLET_PIN, bundledLists, ScriptletIntegrityError, compileEngines, computeEngineKey, createBaseline, hasCompiledEngines, loadBaseline,
   loadScriptletLibrary, readBaselineEngine, runUpdateCycle, seedStoreFromBaseline, sha256, type CompileRequest, type FetchText, type FilterListDefinition,
 } from '@browser/filter-manager';
 import { CompactBlocklist } from '@browser/security-engine';
@@ -319,5 +319,32 @@ describe('update cycle with rollback', () => {
     store.writeMeta(meta);
     expect(() => compileEngines(store, REQUEST, engineFactory, null)).toThrow(/shrank/);
     expect(sha256(store.readEngine('content')!)).toBe(before);
+  });
+});
+
+describe('lists that are not shipped', () => {
+  it('leaves only lists with unclear redistribution terms out of the baseline', () => {
+    const shipped = bundledLists(FILTER_CATALOG).map((d) => d.id);
+    expect(shipped).not.toContain('peter-lowe');
+    expect(FILTER_CATALOG.filter((d) => !shipped.includes(d.id)).map((d) => d.id)).toEqual(['peter-lowe']);
+  });
+
+  it('seeds the shipped lists and leaves the missing one to the download, without adopting engines', async () => {
+    const shippedDefs = DEFS.filter((d) => d.id !== 'easyprivacy');
+    const shippedRequest: CompileRequest = { lists: REQUEST.lists.filter((l) => l.id !== 'easyprivacy'), customRules: '' };
+    const buildStore = new FilterStore(join(root, 'partial-build'));
+    await new FilterListManager(buildStore, fetchText).updateAll(shippedDefs, { force: true, maxAgeHours: 24 });
+    compileEngines(buildStore, shippedRequest, engineFactory, null);
+    const dir = join(root, 'partial');
+    createBaseline(buildStore, dir, shippedDefs, shippedRequest, engineFactory, null);
+    const baseline = loadBaseline(join(dir, 'manifest.json'), dir)!;
+    expect(baseline.manifest.lists.map((l) => l.id)).not.toContain('easyprivacy');
+
+    const store = new FilterStore(join(root, 'profile'));
+    const result = await seedStoreFromBaseline(store, baseline, { onlyMissing: true, request: REQUEST, factory: engineFactory, scriptletsSha256: null });
+    expect(result.seeded).toEqual(shippedDefs.map((d) => d.id));
+    // The profile asks for easyprivacy too, so the shipped engines do not describe it: compile after the download.
+    expect(result.enginesAdopted).toBe(false);
+    expect(store.hasList('easyprivacy')).toBe(false);
   });
 });

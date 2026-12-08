@@ -9,6 +9,11 @@ export interface FilterListDefinition {
   /** Licence as stated by the list maintainers (verified 2026-12-07 from the list headers / project pages). */
   license: string;
   custom?: boolean;
+  /**
+   * false: the list is not part of the shipped baseline – the browser downloads it from its
+   * maintainer instead. Used when the terms do not clearly allow redistribution.
+   */
+  bundle?: false;
 }
 
 const UBO = 'https://ublockorigin.github.io/uAssets/filters';
@@ -22,7 +27,7 @@ const ADG = 'https://filters.adtidy.org/extension/ublock/filters';
 export const FILTER_CATALOG: readonly FilterListDefinition[] = [
   { id: 'easylist', name: 'EasyList', category: 'ads', url: 'https://easylist.to/easylist/easylist.txt', homepage: 'https://easylist.to/', license: 'GPL-3.0 / CC BY-SA 3.0' },
   { id: 'easylist-germany', name: 'EasyList Germany', category: 'regional', url: 'https://easylist.to/easylistgermany/easylistgermany.txt', homepage: 'https://easylist.to/', license: 'GPL-3.0 / CC BY-SA 3.0' },
-  { id: 'peter-lowe', name: "Peter Lowe's Ad and tracking server list", category: 'ads', url: 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext', homepage: 'https://pgl.yoyo.org/adservers/', license: 'see pgl.yoyo.org/license' },
+  { id: 'peter-lowe', name: "Peter Lowe's Ad and tracking server list", category: 'ads', url: 'https://pgl.yoyo.org/adservers/serverlist.php?hostformat=adblockplus&showintro=1&mimetype=plaintext', homepage: 'https://pgl.yoyo.org/adservers/', license: 'unclear (pgl.yoyo.org/license)', bundle: false },
   { id: 'ublock-filters', name: 'uBlock filters', category: 'ads', url: `${UBO}/filters.min.txt`, homepage: 'https://github.com/uBlockOrigin/uAssets', license: 'GPL-3.0' },
   { id: 'ublock-quick-fixes', name: 'uBlock filters – Quick fixes', category: 'ads', url: `${UBO}/quick-fixes.min.txt`, homepage: 'https://github.com/uBlockOrigin/uAssets', license: 'GPL-3.0' },
   { id: 'ublock-unbreak', name: 'uBlock filters – Unbreak', category: 'ads', url: `${UBO}/unbreak.min.txt`, homepage: 'https://github.com/uBlockOrigin/uAssets', license: 'GPL-3.0' },
@@ -51,4 +56,9 @@ export function fullCatalog(customLists: readonly CustomFilterList[]): FilterLis
     ...FILTER_CATALOG,
     ...customLists.map((l): FilterListDefinition => ({ id: l.id, name: l.name, category: 'custom', url: l.url, homepage: '', license: 'unknown (added by user)', custom: true })),
   ];
+}
+
+/** Lists that may ship inside the installer as part of the baseline (see THIRD_PARTY_NOTICES.md). */
+export function bundledLists<T extends Pick<FilterListDefinition, 'bundle'>>(defs: readonly T[]): T[] {
+  return defs.filter((d) => d.bundle !== false);
 }
