@@ -36,6 +36,8 @@ function urlsFromArgv(argv: string[]): string[] {
 export function prepareApp(options: StartOptions = {}): void {
   app.setName(BRANDING.productName);
   if (options.userDataDir) app.setPath('userData', options.userDataDir);
+  // Portable build: keep the profile next to the executable instead of in the user's AppData.
+  else if (process.env.PORTABLE_EXECUTABLE_DIR) app.setPath('userData', join(process.env.PORTABLE_EXECUTABLE_DIR, `${BRANDING.productName}-Data`));
   registerInternalScheme();
   // No remote debugging port, no default menu with developer shortcuts for the trusted UI.
   Menu.setApplicationMenu(null);

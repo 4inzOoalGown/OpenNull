@@ -55,7 +55,8 @@ export function webPreferencesFor(kind: 'web' | 'internal', services: Services, 
     preload: PATHS.contentPreload,
     // Runs the (sandboxed, API-less) content script in sub-frames too, so ads inside iframes are handled.
     nodeIntegrationInSubFrames: true,
-    autoplayPolicy: 'document-user-activation-required',
+    // Applies to tabs created after the setting changed.
+    autoplayPolicy: services.settings.get().tabs.blockAutoplay ? 'document-user-activation-required' : 'no-user-gesture-required',
   };
 }
 

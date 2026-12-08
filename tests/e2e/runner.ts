@@ -260,10 +260,31 @@ async function runTests(): Promise<void> {
     await screenshot(tab, 'page-ads-blocked');
   });
 
+  await test('ad blocking: procedural filters (:has-text, :upward, :remove) incl. late content', async () => {
+    const tab = win().activeTab!;
+    const display = (id: string) => js<string>(tab, `(() => { const e = document.getElementById('${id}'); return e ? getComputedStyle(e).display : 'removed'; })()`);
+    await waitFor(() => display('promo-ad').then((d) => d === 'none'), ':has-text hides sponsored box');
+    equal(await display('promo-ok'), 'block', 'similar non-ad element untouched');
+    equal(await display('card-ad'), 'none', ':upward hides the whole card');
+    equal(await display('card-ok'), 'block', 'normal card untouched');
+    equal(await display('note'), 'removed', ':remove() deletes the element');
+    await waitFor(() => display('promo-late').then((d) => d === 'none'), 'late inserted sponsored box hidden');
+  });
+
   await test('ad blocking: scriptlet runs before the first page script; redirect resource replaces script', async () => {
     if (!resourcesAvailable) throw new Skip('scriptlet resources could not be downloaded (offline)');
     const tab = win().activeTab!;
     equal(await js<unknown>(tab, 'window.adsEnabledSeen'), false, 'set-constant applied before inline head script');
+    equal(await js<unknown>(tab, 'window.secondConstant'), 7, 'second scriptlet of the same kind works');
+    equal(await js<unknown>(tab, 'window.pruned'), { video: 'ok' }, 'three json-prune scriptlets coexist and strip ad data');
+    equal(await js<unknown>(tab, 'window.pageScriptRan'), true, 'page script itself is intact');
+    const errors: string[] = [];
+    tab.webContents!.on('console-message', (event) => {
+      if (event.level === 'error' && !event.message.includes('ERR_BLOCKED_BY_CLIENT')) errors.push(event.message);
+    });
+    tab.reload();
+    await settle(tab);
+    equal(errors.filter((m) => /SyntaxError|already been declared|URIError/.test(m)), [], 'scriptlets cause no script errors in the page');
     equal(await js<unknown>(tab, 'window.redirectedOriginalLoaded === true'), false, 'original script replaced by neutral resource');
     assert(!fixtures.wasRequested('redirected', '/lib.js'), 'redirected script never reached the server');
   });

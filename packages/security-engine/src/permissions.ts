@@ -25,8 +25,8 @@ export function mapElectronPermission(permission: string, mediaTypes?: readonly 
     if (mediaTypes?.includes('audio')) out.push('microphone');
     return out;
   }
-  const mapped = ELECTRON_TO_PERMISSION[permission];
-  return mapped ? [mapped] : [];
+  // Own-property check: names like "__proto__" must not resolve to inherited members.
+  return Object.hasOwn(ELECTRON_TO_PERMISSION, permission) ? [ELECTRON_TO_PERMISSION[permission]!] : [];
 }
 
 /** Granted without a prompt: harmless and expected to "just work" after a user gesture. */

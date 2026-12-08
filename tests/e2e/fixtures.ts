@@ -32,6 +32,14 @@ export const INITIAL_LISTS = {
     'site.localhost##.ad-banner',
     '##.generic-ad-box',
     'site.localhost##+js(set-constant, adsEnabled, false)',
+    // Several scriptlets of the same kind share top-level helper declarations – they must not collide.
+    'site.localhost##+js(json-prune, adPlacements)',
+    'site.localhost##+js(json-prune, playerAds)',
+    'site.localhost##+js(json-prune, adSlots)',
+    'site.localhost##+js(set-constant, secondConstant, 7)',
+    'site.localhost##.promo:has-text(Sponsored)',
+    'site.localhost##.label-ad:upward(.card)',
+    'site.localhost##.tracker-note:remove()',
   ].join('\n'),
   privacy: ['! Title: E2E privacy', '||tracker.localhost^'].join('\n'),
   security: ['! Title: E2E security', '||malware.localhost^'].join('\n'),
@@ -49,6 +57,11 @@ function sitePages(port: number): Record<string, string> {
       `
       <div class="ad-banner" id="banner">BANNER AD</div>
       <div id="content">real content</div>
+      <div class="promo" id="promo-ad">Sponsored: buy now</div>
+      <div class="promo" id="promo-ok">Editor's pick</div>
+      <div class="card" id="card-ad"><span class="label-ad">Ad</span> teaser</div>
+      <div class="card" id="card-ok">normal teaser</div>
+      <p class="tracker-note" id="note">removed by rule</p>
       <script src="${u('adnet', '/ad.js')}"></script>
       <script src="${u('adnet', '/allowed.js')}"></script>
       <script src="${u('redirected', '/lib.js')}"></script>
@@ -64,9 +77,10 @@ function sitePages(port: number): Record<string, string> {
         x.onerror = () => { window.xhrResult = 'blocked'; };
         x.open('GET', '${u('tracker', '/xhr')}'); x.send();
         setTimeout(() => { const d = document.createElement('div'); d.className = 'generic-ad-box'; d.id = 'dynamic'; d.textContent = 'DYNAMIC AD'; document.body.appendChild(d); }, 300);
+        setTimeout(() => { const d = document.createElement('div'); d.className = 'promo'; d.id = 'promo-late'; d.textContent = 'Sponsored later'; document.body.appendChild(d); }, 500);
       </script>`,
       // Runs before everything else: the scriptlet must already be in place.
-      '<script>window.adsEnabled = true; window.adsEnabledSeen = window.adsEnabled;</script>',
+      `<script>window.adsEnabled = true; window.adsEnabledSeen = window.adsEnabled; window.pruned = JSON.parse('{"adPlacements":[1],"playerAds":[2],"adSlots":[3],"video":"ok"}'); window.pageScriptRan = true;</script>`,
     ),
     '/popups.html': page(
       'Popups',

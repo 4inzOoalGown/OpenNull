@@ -60,7 +60,8 @@ export function installInternalProtocol(session: Session): void {
       if (relative === '/' || relative === '') relative = url.hostname === CHROME_HOST ? '/chrome.html' : '/page.html';
       const file = resolve(join(root, relative));
       if (!file.startsWith(root + sep)) return new Response('Forbidden', { status: 403, headers: SECURITY_HEADERS });
-      const type = MIME[extname(file).toLowerCase()];
+      const extension = extname(file).toLowerCase();
+      const type = Object.hasOwn(MIME, extension) ? MIME[extension] : undefined;
       if (!type) return new Response('Not found', { status: 404, headers: SECURITY_HEADERS });
       const data = await readFile(file);
       return new Response(new Uint8Array(data), { status: 200, headers: { ...SECURITY_HEADERS, 'Content-Type': type } });

@@ -390,6 +390,8 @@ export interface ContentInit {
   active: boolean;
   styles: string;
   scripts: string[];
+  /** Procedural cosmetic rules, engine-specific format. */
+  extended: unknown[];
   observeDom: boolean;
   youtube: null | { fallbackSkip: boolean; sponsorBlock: boolean };
 }

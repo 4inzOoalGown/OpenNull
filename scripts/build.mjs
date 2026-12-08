@@ -35,7 +35,7 @@ const common = {
 await Promise.all([
   esbuild({ ...common, entryPoints: [join(app, 'src/main/main.ts'), join(app, 'src/main/filter-worker.ts')], outdir: join(dist, 'main') }),
   esbuild({ ...common, target: 'chrome140', entryPoints: [join(app, 'src/preload/content.ts'), join(app, 'src/preload/internal.ts')], outdir: join(dist, 'preload') }),
-  withE2e ? esbuild({ ...common, entryPoints: [join(root, 'tests/e2e/runner.ts')], outdir: join(dist, 'e2e') }) : Promise.resolve(),
+  withE2e ? esbuild({ ...common, entryPoints: [join(root, 'tests/e2e/runner.ts'), join(root, 'tests/e2e/live.ts')], outdir: join(dist, 'e2e') }) : Promise.resolve(),
 ]);
 
 await viteBuild({ configFile: join(app, 'vite.config.mts'), mode: production ? 'production' : 'development', logLevel: 'warn' });

@@ -1,0 +1,309 @@
+{
+  "date": "2026-12-08T00:12:18.292Z",
+  "electron": "45.6.1",
+  "chromium": "156.0.8078.129",
+  "filters": {
+    "ready": true,
+    "waitedMs": 2,
+    "networkFilters": 323802,
+    "cosmeticFilters": 46591,
+    "compileMs": 1125,
+    "loadMs": 71,
+    "lastError": null,
+    "lists": [
+      {
+        "id": "easylist",
+        "bytes": 2141842,
+        "rules": 78478,
+        "unsupported": 3073,
+        "version": "202612072318",
+        "error": null
+      },
+      {
+        "id": "easylist-germany",
+        "bytes": 283336,
+        "rules": 5844,
+        "unsupported": 210,
+        "version": "202612071703",
+        "error": null
+      },
+      {
+        "id": "peter-lowe",
+        "bytes": 70889,
+        "rules": 3579,
+        "unsupported": 0,
+        "version": "Sun, 06 Dec 2026 12:13:40 GMT",
+        "error": null
+      },
+      {
+        "id": "ublock-filters",
+        "bytes": 1934942,
+        "rules": 23506,
+        "unsupported": 486,
+        "version": "Mon, 07 Dec 2026 21:00:08 +0000",
+        "error": null
+      },
+      {
+        "id": "ublock-quick-fixes",
+        "bytes": 72281,
+        "rules": 351,
+        "unsupported": 15,
+        "version": "Sat, 05 Dec 2026 23:49:34 +0000",
+        "error": null
+      },
+      {
+        "id": "ublock-unbreak",
+        "bytes": 178887,
+        "rules": 2461,
+        "unsupported": 112,
+        "version": "Sun, 29 Nov 2026 14:20:31 +0000",
+        "error": null
+      },
+      {
+        "id": "easyprivacy",
+        "bytes": 1527751,
+        "rules": 56984,
+        "unsupported": 3,
+        "version": "202612072318",
+        "error": null
+      },
+      {
+        "id": "ublock-privacy",
+        "bytes": 140971,
+        "rules": 1605,
+        "unsupported": 277,
+        "version": "Mon, 07 Dec 2026 11:47:02 +0000",
+        "error": null
+      },
+      {
+        "id": "ublock-badware",
+        "bytes": 164422,
+        "rules": 4615,
+        "unsupported": 135,
+        "version": "Mon, 07 Dec 2026 01:09:27 +0000",
+        "error": null
+      },
+      {
+        "id": "urlhaus",
+        "bytes": 16548335,
+        "rules": 152831,
+        "unsupported": 0,
+        "version": null,
+        "error": null
+      },
+      {
+        "id": "phishing",
+        "bytes": 1926845,
+        "rules": 40139,
+        "unsupported": 0,
+        "version": null,
+        "error": null
+      }
+    ]
+  },
+  "youtube": {
+    "protected": [
+      {
+        "videoId": "kJQP7kiw5Fk",
+        "label": "protected-kJQP7kiw5Fk",
+        "title": "Luis Fonsi - Despacito ft. Daddy Yankee - YouTube",
+        "playerFound": true,
+        "startedBy": "observation",
+        "samples": 59,
+        "adSamples": 0,
+        "secondsWithAdShowing": 0,
+        "secondsAdActuallyPlaying": 0,
+        "contentStartedAfterSeconds": 12.4,
+        "contentPositionAtEnd": 18.5,
+        "pausedAtEnd": false,
+        "videoWidth": 1280,
+        "fallbackSkips": 0,
+        "blockedRequests": {
+          "ads": 0,
+          "trackers": 6,
+          "popups": 0,
+          "dangerous": 0,
+          "httpsUpgrades": 0,
+          "paramsStripped": 0
+        },
+        "playerError": false,
+        "enforcementMessage": false,
+        "sidebarAds": 1,
+        "visibleSidebarAds": 0,
+        "comments": 2,
+        "related": 20,
+        "timeline": "0.6s:video@0 2.7s:video@0 4.7s:video@0 6.8s:video@0 8.8s:video@0 10.9s:video@0 12.9s:video@1.1 15s:video@3.1 17s:video@5.2 19.1s:video@7.3 21.1s:video@9.3 23.2s:video@11.3 25.2s:video@13.4 27.3s:video@15.4 29.3s:video@17.5"
+      },
+      {
+        "videoId": "9bZkp7q19f0",
+        "label": "protected-9bZkp7q19f0",
+        "title": "PSY - GANGNAM STYLE(강남스타일) M/V - YouTube",
+        "playerFound": true,
+        "startedBy": "observation",
+        "samples": 59,
+        "adSamples": 0,
+        "secondsWithAdShowing": 0,
+        "secondsAdActuallyPlaying": 0,
+        "contentStartedAfterSeconds": 4.6,
+        "contentPositionAtEnd": 26.3,
+        "pausedAtEnd": false,
+        "videoWidth": 1280,
+        "fallbackSkips": 0,
+        "blockedRequests": {
+          "ads": 0,
+          "trackers": 10,
+          "popups": 0,
+          "dangerous": 0,
+          "httpsUpgrades": 0,
+          "paramsStripped": 0
+        },
+        "playerError": false,
+        "enforcementMessage": false,
+        "sidebarAds": 0,
+        "visibleSidebarAds": 0,
+        "comments": 2,
+        "related": 20,
+        "timeline": "0.5s:video@0 2.5s:video@0 4.6s:video@0.6 6.6s:video@2.7 8.7s:video@4.8 10.7s:video@6.8 12.8s:video@8.8 14.8s:video@10.9 16.9s:video@13 18.9s:video@15 21s:video@17 23s:video@19.1 25.1s:video@21.1 27.1s:video@23.2 29.2s:video@25.2"
+      },
+      {
+        "videoId": "JGwWNGJdvx8",
+        "label": "protected-JGwWNGJdvx8",
+        "title": "Ed Sheeran - Shape of You [Official Video] - YouTube",
+        "playerFound": true,
+        "startedBy": "observation",
+        "samples": 59,
+        "adSamples": 0,
+        "secondsWithAdShowing": 0,
+        "secondsAdActuallyPlaying": 0,
+        "contentStartedAfterSeconds": 4.7,
+        "contentPositionAtEnd": 26.2,
+        "pausedAtEnd": false,
+        "videoWidth": 1280,
+        "fallbackSkips": 0,
+        "blockedRequests": {
+          "ads": 0,
+          "trackers": 8,
+          "popups": 0,
+          "dangerous": 0,
+          "httpsUpgrades": 0,
+          "paramsStripped": 0
+        },
+        "playerError": false,
+        "enforcementMessage": false,
+        "sidebarAds": 0,
+        "visibleSidebarAds": 0,
+        "comments": 2,
+        "related": 20,
+        "timeline": "0.6s:video@0 2.6s:video@0 4.7s:video@0.6 6.7s:video@2.6 8.8s:video@4.7 10.8s:video@6.7 12.9s:video@8.8 14.9s:video@10.8 17s:video@12.9 19s:video@14.9 21.1s:video@17 23.1s:video@19 25.2s:video@21.1 27.2s:video@23.1 29.3s:video@25.2"
+      },
+      {
+        "videoId": "OPf0YbXqDm0",
+        "label": "protected-OPf0YbXqDm0",
+        "title": "Mark Ronson - Uptown Funk (Official Video) ft. Bruno Mars - YouTube",
+        "playerFound": true,
+        "startedBy": "observation",
+        "samples": 59,
+        "adSamples": 0,
+        "secondsWithAdShowing": 0,
+        "secondsAdActuallyPlaying": 0,
+        "contentStartedAfterSeconds": 12.8,
+        "contentPositionAtEnd": 18.2,
+        "pausedAtEnd": false,
+        "videoWidth": 1280,
+        "fallbackSkips": 0,
+        "blockedRequests": {
+          "ads": 0,
+          "trackers": 9,
+          "popups": 0,
+          "dangerous": 0,
+          "httpsUpgrades": 0,
+          "paramsStripped": 0
+        },
+        "playerError": false,
+        "enforcementMessage": false,
+        "sidebarAds": 0,
+        "visibleSidebarAds": 0,
+        "comments": 2,
+        "related": 20,
+        "timeline": "0.5s:video@0 2.6s:video@0 4.6s:video@0 6.7s:video@0 8.7s:video@0 10.8s:video@0 12.8s:video@0.7 14.9s:video@2.8 16.9s:video@4.8 19s:video@6.9 21s:video@8.9 23.1s:video@11 25.1s:video@13 27.2s:video@15.1 29.3s:video@17.1"
+      }
+    ],
+    "home": {
+      "videos": 0,
+      "adSlots": 0
+    },
+    "search": {
+      "results": 20,
+      "adSlots": 0
+    },
+    "shorts": {
+      "url": "https://www.youtube.com/shorts/1GQ-TdFC1To",
+      "players": 2,
+      "adReels": 0
+    },
+    "unprotectedBaseline": [
+      {
+        "videoId": "kJQP7kiw5Fk",
+        "label": "unprotected-kJQP7kiw5Fk",
+        "title": "Luis Fonsi - Despacito ft. Daddy Yankee - YouTube",
+        "playerFound": true,
+        "startedBy": "observation",
+        "samples": 59,
+        "adSamples": 18,
+        "secondsWithAdShowing": 9,
+        "secondsAdActuallyPlaying": 0,
+        "contentStartedAfterSeconds": 12.3,
+        "contentPositionAtEnd": 18.4,
+        "pausedAtEnd": false,
+        "videoWidth": 1280,
+        "fallbackSkips": 0,
+        "blockedRequests": {
+          "ads": 0,
+          "trackers": 0,
+          "popups": 0,
+          "dangerous": 0,
+          "httpsUpgrades": 0,
+          "paramsStripped": 0
+        },
+        "playerError": false,
+        "enforcementMessage": false,
+        "sidebarAds": 3,
+        "visibleSidebarAds": 1,
+        "comments": 2,
+        "related": 20,
+        "timeline": "0.5s:AD@0(paused) 2.6s:AD@0(paused) 4.6s:AD@0(paused) 6.6s:AD@0(paused) 8.7s:AD@0(paused) 10.8s:video@0 12.8s:video@0.9 14.8s:video@3 16.9s:video@5 18.9s:video@7.1 21s:video@9.1 23s:video@11.2 25.1s:video@13.2 27.1s:video@15.3 29.2s:video@17.3"
+      },
+      {
+        "videoId": "9bZkp7q19f0",
+        "label": "unprotected-9bZkp7q19f0",
+        "title": "PSY - GANGNAM STYLE(강남스타일) M/V - YouTube",
+        "playerFound": true,
+        "startedBy": "observation",
+        "samples": 59,
+        "adSamples": 59,
+        "secondsWithAdShowing": 29.5,
+        "secondsAdActuallyPlaying": 29.5,
+        "contentStartedAfterSeconds": null,
+        "contentPositionAtEnd": null,
+        "pausedAtEnd": null,
+        "videoWidth": 0,
+        "fallbackSkips": 0,
+        "blockedRequests": {
+          "ads": 0,
+          "trackers": 0,
+          "popups": 0,
+          "dangerous": 0,
+          "httpsUpgrades": 0,
+          "paramsStripped": 0
+        },
+        "playerError": false,
+        "enforcementMessage": false,
+        "sidebarAds": 2,
+        "visibleSidebarAds": 2,
+        "comments": 2,
+        "related": 20,
+        "timeline": "0.5s:AD@0.3 2.6s:AD@2.4 4.6s:AD@4.4 6.7s:AD@6.5 8.7s:AD@8.5 10.8s:AD@10.6 12.8s:AD@12.6 14.9s:AD@14.7 16.9s:AD@16.7 19s:AD@18.8 21s:AD@20.8 23.1s:AD@22.9 25.1s:AD@24.9 27.2s:AD@27 29.2s:AD@29"
+      }
+    ]
+  }
+}

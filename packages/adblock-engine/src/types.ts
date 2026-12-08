@@ -25,6 +25,11 @@ export interface CosmeticResult {
   active: boolean;
   styles: string;
   scripts: string[];
+  /**
+   * Procedural rules (:has-text, :upward, :remove, …) in the engine's own format.
+   * Opaque to the browser; interpreted by the engine-specific helper in the content script.
+   */
+  extended: unknown[];
 }
 
 export interface DomFeatures {

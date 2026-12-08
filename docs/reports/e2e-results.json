@@ -1,0 +1,211 @@
+{
+  "electron": "45.6.1",
+  "chrome": "156.0.8078.129",
+  "platform": "win32",
+  "results": [
+    {
+      "name": "startup: window, trusted toolbar and new-tab page exist",
+      "status": "pass",
+      "detail": "",
+      "ms": 429
+    },
+    {
+      "name": "filters: lists downloaded, compiled in utility process, engines loaded",
+      "status": "pass",
+      "detail": "",
+      "ms": 51
+    },
+    {
+      "name": "filters: cached engines load without re-parsing lists",
+      "status": "pass",
+      "detail": "",
+      "ms": 3
+    },
+    {
+      "name": "page rendering: external page is displayed",
+      "status": "pass",
+      "detail": "",
+      "ms": 207
+    },
+    {
+      "name": "tabs: create, switch, pin, duplicate, move, close, reopen",
+      "status": "pass",
+      "detail": "",
+      "ms": 510
+    },
+    {
+      "name": "navigation: back, forward, reload, in-page link",
+      "status": "pass",
+      "detail": "",
+      "ms": 765
+    },
+    {
+      "name": "address bar: search vs. URL detection",
+      "status": "pass",
+      "detail": "",
+      "ms": 280
+    },
+    {
+      "name": "ad blocking: network requests (script, iframe, pixel, fetch, XHR)",
+      "status": "pass",
+      "detail": "",
+      "ms": 136
+    },
+    {
+      "name": "ad blocking: cosmetic filters hide static and dynamically inserted ads",
+      "status": "pass",
+      "detail": "",
+      "ms": 368
+    },
+    {
+      "name": "ad blocking: procedural filters (:has-text, :upward, :remove) incl. late content",
+      "status": "pass",
+      "detail": "",
+      "ms": 192
+    },
+    {
+      "name": "ad blocking: scriptlet runs before the first page script; redirect resource replaces script",
+      "status": "pass",
+      "detail": "",
+      "ms": 140
+    },
+    {
+      "name": "ad blocking: site exception disables blocking only for that site",
+      "status": "pass",
+      "detail": "",
+      "ms": 145
+    },
+    {
+      "name": "ad blocking: global switch off and on",
+      "status": "pass",
+      "detail": "",
+      "ms": 328
+    },
+    {
+      "name": "popup blocker: automatic popup blocked, click popup allowed, second popup per click blocked, ad target blocked",
+      "status": "pass",
+      "detail": "",
+      "ms": 5172
+    },
+    {
+      "name": "redirect protection: explicit document rule shows a warning page with override",
+      "status": "pass",
+      "detail": "",
+      "ms": 148
+    },
+    {
+      "name": "dangerous site: blocked before loading, warning page, explicit override works",
+      "status": "pass",
+      "detail": "",
+      "ms": 358
+    },
+    {
+      "name": "look-alike domain warning",
+      "status": "pass",
+      "detail": "",
+      "ms": 58
+    },
+    {
+      "name": "tracking parameters are removed from navigations",
+      "status": "pass",
+      "detail": "",
+      "ms": 141
+    },
+    {
+      "name": "TLS: invalid certificate is rejected without override",
+      "status": "pass",
+      "detail": "",
+      "ms": 502
+    },
+    {
+      "name": "security: web page has no privileged globals and cannot reach internal or file URLs",
+      "status": "pass",
+      "detail": "",
+      "ms": 961
+    },
+    {
+      "name": "security: IPC is refused for untrusted senders, wrong scopes and invalid arguments",
+      "status": "pass",
+      "detail": "",
+      "ms": 338
+    },
+    {
+      "name": "security: internal pages enforce CSP and escape untrusted text (XSS)",
+      "status": "pass",
+      "detail": "",
+      "ms": 767
+    },
+    {
+      "name": "private window: storage, cookies and history are isolated and discarded",
+      "status": "pass",
+      "detail": "",
+      "ms": 578
+    },
+    {
+      "name": "history and bookmarks are recorded and searchable",
+      "status": "pass",
+      "detail": "",
+      "ms": 139
+    },
+    {
+      "name": "settings persist in the database",
+      "status": "pass",
+      "detail": "",
+      "ms": 469
+    },
+    {
+      "name": "downloads: file saved, executable held for confirmation, traversal name neutralised",
+      "status": "pass",
+      "detail": "",
+      "ms": 467
+    },
+    {
+      "name": "permissions: prompt appears, decision is enforced, device APIs are denied",
+      "status": "pass",
+      "detail": "",
+      "ms": 233
+    },
+    {
+      "name": "filter lists: update, corrupted download keeps working rules, rollback",
+      "status": "pass",
+      "detail": "",
+      "ms": 344
+    },
+    {
+      "name": "custom rules: validation and effect",
+      "status": "pass",
+      "detail": "",
+      "ms": 101
+    },
+    {
+      "name": "tab hibernation and wake-up; session is saved",
+      "status": "pass",
+      "detail": "",
+      "ms": 429
+    },
+    {
+      "name": "renderer crash is contained and recoverable",
+      "status": "pass",
+      "detail": "",
+      "ms": 480
+    },
+    {
+      "name": "find in page, zoom and PDF export",
+      "status": "pass",
+      "detail": "",
+      "ms": 184
+    },
+    {
+      "name": "internal pages render without console errors",
+      "status": "pass",
+      "detail": "",
+      "ms": 5911
+    },
+    {
+      "name": "toolbar UI: shield menu and state stay in sync",
+      "status": "pass",
+      "detail": "",
+      "ms": 514
+    }
+  ]
+}

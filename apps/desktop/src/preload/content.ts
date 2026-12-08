@@ -8,6 +8,7 @@
 import { ipcRenderer, webFrame } from 'electron';
 import { DOMMonitor } from '@ghostery/adblocker-content';
 import { IPC_CONTENT_DOM, IPC_CONTENT_INIT, type ContentInit } from '@browser/shared';
+import { startExtendedRules } from './extended.js';
 import { startYouTubeModule } from './youtube.js';
 
 function boot(): void {
@@ -25,9 +26,15 @@ function boot(): void {
   if (init.active) {
     for (const script of init.scripts) {
       // Main world, exempt from the page's CSP, executed before page scripts.
-      void webFrame.executeJavaScript(script).catch(() => undefined);
+      // Each scriptlet gets its own block scope: several of them declare the same top-level
+      // helpers (e.g. `class JSONPath`), which would otherwise collide, and one failing
+      // scriptlet must not stop the others or leak an exception into the page.
+      void webFrame.executeJavaScript(`try {
+${script}
+} catch (e) {}`).catch(() => undefined);
     }
     if (init.styles) webFrame.insertCSS(init.styles, { cssOrigin: 'user' });
+    if (init.extended.length > 0) startExtendedRules(init.extended);
 
     if (init.observeDom) {
       // Generic cosmetic filters are looked up only for classes/ids/links that actually

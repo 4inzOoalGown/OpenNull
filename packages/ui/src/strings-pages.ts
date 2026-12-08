@@ -92,6 +92,8 @@ export const PAGE_STRINGS: Dictionary = {
   'set.hibernate.desc': ['Gibt Arbeitsspeicher frei. Tabs mit Audio, Video, Downloads oder Anheftung sind ausgenommen.', 'Frees memory. Tabs with audio, video, downloads or a pin are exempt.'],
   'set.hibernateAfter': ['Ruhezustand nach (Minuten)', 'Hibernate after (minutes)'],
   'set.tabNextToCurrent': ['Neue Tabs neben dem aktuellen Tab öffnen', 'Open new tabs next to the current tab'],
+  'set.blockAutoplay': ['Medien mit Ton erst nach einer Interaktion abspielen', 'Play media with sound only after an interaction'],
+  'set.blockAutoplay.desc': ['Verhindert automatisch startende Videos und Werbeclips mit Ton. Stumme Wiedergabe bleibt möglich. Gilt für neu geöffnete Tabs.', 'Prevents videos and ad clips with sound from starting on their own. Muted playback is still possible. Applies to newly opened tabs.'],
   'set.downloadDir': ['Speicherort', 'Download location'],
   'set.downloadDir.default': ['Standard-Downloadordner des Betriebssystems', 'Default download folder of the operating system'],
   'set.askWhere': ['Vor jedem Download nach dem Speicherort fragen', 'Ask where to save each file'],

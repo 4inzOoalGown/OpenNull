@@ -197,7 +197,7 @@ const RENDERERS: Record<string, (props: SectionProps) => ReactNode> = {
 export function SettingsPage({ initialSection }: { initialSection?: string }) {
   const t = useT();
   const [settings, patch] = useSettings();
-  const [active, setActive] = useState(initialSection && RENDERERS[initialSection] ? initialSection : 'general');
+  const [active, setActive] = useState(initialSection && Object.hasOwn(RENDERERS, initialSection) ? initialSection : 'general');
   useEffect(() => {
     document.title = t('menu.settings');
   });

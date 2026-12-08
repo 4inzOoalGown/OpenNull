@@ -128,6 +128,7 @@ export function Tabs({ s, patch, t }: SectionProps) {
         />
       </Setting>
       <ToggleSetting label={t('set.tabNextToCurrent')} checked={s.tabs.openNewTabNextToCurrent} onChange={(openNewTabNextToCurrent) => patch({ tabs: { openNewTabNextToCurrent } })} />
+      <ToggleSetting label={t('set.blockAutoplay')} desc={t('set.blockAutoplay.desc')} checked={s.tabs.blockAutoplay} onChange={(blockAutoplay) => patch({ tabs: { blockAutoplay } })} />
     </Card>
   );
 }

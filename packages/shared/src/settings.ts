@@ -18,7 +18,7 @@ export interface Settings {
   appearance: { theme: ThemeMode; showBookmarksBar: boolean };
   startup: { homepage: string; newTabShowsHomepage: boolean };
   search: { defaultEngine: string; suggestions: boolean; customEngines: SearchEngine[] };
-  tabs: { hibernateInactive: boolean; hibernateAfterMinutes: number; openNewTabNextToCurrent: boolean };
+  tabs: { hibernateInactive: boolean; hibernateAfterMinutes: number; openNewTabNextToCurrent: boolean; blockAutoplay: boolean };
   downloads: { directory: string; askWhereToSave: boolean; warnExecutables: boolean };
   privacy: {
     historyEnabled: boolean;
@@ -62,7 +62,7 @@ export const DEFAULT_SETTINGS: Settings = {
   appearance: { theme: 'system', showBookmarksBar: false },
   startup: { homepage: '', newTabShowsHomepage: false },
   search: { defaultEngine: 'duckduckgo', suggestions: false, customEngines: [] },
-  tabs: { hibernateInactive: true, hibernateAfterMinutes: 30, openNewTabNextToCurrent: false },
+  tabs: { hibernateInactive: true, hibernateAfterMinutes: 30, openNewTabNextToCurrent: false, blockAutoplay: true },
   downloads: { directory: '', askWhereToSave: false, warnExecutables: true },
   privacy: {
     historyEnabled: true,
@@ -107,7 +107,7 @@ const CONSTRAINTS: Record<string, Constraint> = {
 };
 
 function sanitizeLeaf(path: string, fallback: unknown, input: unknown): unknown {
-  const c = CONSTRAINTS[path];
+  const c = Object.hasOwn(CONSTRAINTS, path) ? CONSTRAINTS[path] : undefined;
   if (typeof fallback === 'boolean') return typeof input === 'boolean' ? input : fallback;
   if (typeof fallback === 'number') {
     if (typeof input !== 'number' || !Number.isFinite(input)) return fallback;

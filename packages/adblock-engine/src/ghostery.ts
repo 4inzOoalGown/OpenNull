@@ -31,10 +31,23 @@ const ENV = new Map<string, boolean>([
 const ENGINE_CONFIG = {
   enableHtmlFiltering: false,
   loadPreprocessors: true,
-  loadExtendedSelectors: false,
+  loadExtendedSelectors: true,
   enableMutationObserver: true,
   guessRequestTypeFromUrl: false,
 } as const;
+
+const STRICT_DECODE = '.map((a) => decodeURIComponent(a))';
+const TOLERANT_DECODE = '.map((a) => { try { return decodeURIComponent(a); } catch (e) { return a; } })';
+
+/**
+ * The engine passes scriptlet arguments through decodeURIComponent. An argument
+ * with a literal "%" (common in regular expressions) makes that call throw and
+ * the whole scriptlet is lost. Keep such arguments as they are instead.
+ */
+function tolerantArguments(script: string): string {
+  const index = script.lastIndexOf(STRICT_DECODE);
+  return index === -1 ? script : script.slice(0, index) + TOLERANT_DECODE + script.slice(index + STRICT_DECODE.length);
+}
 
 function toRequest(request: EngineRequest): Request {
   return Request.fromRawDetails({ url: request.url, type: request.type as RequestType, sourceUrl: request.sourceUrl });
@@ -74,7 +87,7 @@ class GhosteryEngine implements FilterEngine {
 
   getInitialCosmetics(url: string, options: { styles: boolean; scriptlets: boolean }): CosmeticResult {
     const { hostname, domain } = parseDomain(url);
-    if (!hostname) return { active: false, styles: '', scripts: [] };
+    if (!hostname) return { active: false, styles: '', scripts: [], extended: [] };
     const result = this.engine.getCosmeticsFilters({
       url,
       hostname,
@@ -82,11 +95,11 @@ class GhosteryEngine implements FilterEngine {
       getBaseRules: options.styles,
       getRulesFromHostname: options.styles || options.scriptlets,
       getInjectionRules: options.scriptlets,
-      getExtendedRules: false,
+      getExtendedRules: options.styles,
       getRulesFromDOM: false,
     });
     // When only scriptlets were requested, hostname rules still produce styles – drop them.
-    return { active: result.active, styles: options.styles ? result.styles : '', scripts: options.scriptlets ? result.scripts : [] };
+    return { active: result.active, styles: options.styles ? result.styles : '', scripts: options.scriptlets ? result.scripts.map(tolerantArguments) : [], extended: options.styles ? result.extended : [] };
   }
 
   getDomCosmetics(url: string, features: DomFeatures): string {
@@ -115,7 +128,8 @@ class GhosteryEngine implements FilterEngine {
 
 export const ghosteryFactory: EngineFactory = {
   name: 'Ghostery Adblocker',
-  version: `2.x (format ${ENGINE_VERSION})`,
+  // Part of the cache key: change it whenever the engine configuration changes.
+  version: `2.x (format ${ENGINE_VERSION}, extended selectors)`,
 
   compile(input: CompileInput): CompileOutput {
     const config = { ...ENGINE_CONFIG, loadCosmeticFilters: !input.networkOnly, loadGenericCosmeticsFilters: !input.networkOnly };

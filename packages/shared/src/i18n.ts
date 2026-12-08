@@ -9,7 +9,7 @@ export type Dictionary = Record<string, readonly [de: string, en: string]>;
 
 /** Looks up `key`; `{name}` placeholders are replaced from `vars`. Unknown keys are returned as-is so they are easy to spot. */
 export function translate(dict: Dictionary, lang: Language, key: string, vars?: Record<string, string | number>): string {
-  const entry = dict[key];
+  const entry = Object.hasOwn(dict, key) ? dict[key] : undefined;
   let text = entry ? entry[lang === 'de' ? 0 : 1] : key;
   if (vars) for (const [name, value] of Object.entries(vars)) text = text.replaceAll(`{${name}}`, String(value));
   return text;
