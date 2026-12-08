@@ -10,7 +10,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 
 - Unit-, Integrations- und Sicherheitstests: 152 von 152 bestanden (letzter Lauf nach allen Änderungen).
 - End-to-End-Tests: die im Text genannten Tests liefen einzeln bzw. als Suite während der Entwicklung erfolgreich; ein **vollständiger Lauf nach den letzten Änderungen steht aus**.
-- Startmodi, Lauf vom 8. Dezember 13:46 Uhr: `firststart-corrupt-cache` **bestanden**, `firststart-corrupt-baseline` **bestanden**, `firststart-timeout` zunächst fehlgeschlagen, nach Korrektur des Tests **bestanden** (siehe TEST-002). `firststart-hung-compiler` ist **noch nie ausgeführt**; BUG-015 gilt deshalb als «Korrektur umgesetzt, Nachprüfung offen».
+- Startmodi, Lauf vom 8. Dezember 13:46 Uhr: `firststart-corrupt-cache` **bestanden**, `firststart-corrupt-baseline` **bestanden**, `firststart-timeout` zunächst fehlgeschlagen, nach Korrektur des Tests **bestanden** (siehe TEST-002). `firststart-hung-compiler` **bestanden** (13:48 Uhr).
 - Die zweite vollständige Fehlersuche über die neuen Implementierungen steht aus.
 
 ## Übersicht
@@ -36,7 +36,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 | BUG-012 | Schlafende Tabs verlieren ihren Vor-/Zurück-Verlauf | mittel | ja | behoben |
 | BUG-013 | Seitensymbol verschwindet beim Weiternavigieren innerhalb einer Webseite | niedrig | ja | behoben |
 | BUG-014 | Beschädigter Engine-Cache: Schutz bleibt dauerhaft aus | hoch | ja | behoben |
-| BUG-015 | Hängender Filter-Compiler blockiert alle weiteren Aktualisierungen | hoch | ja | Korrektur umgesetzt, Nachprüfung offen |
+| BUG-015 | Hängender Filter-Compiler blockiert alle weiteren Aktualisierungen | hoch | ja | behoben |
 | BUG-016 | YouTube-Video startet nicht von selbst (eigene Autoplay-Sperre) | hoch | ja | behoben |
 | BUG-017 | Filterregeln mit `$method=` werden verworfen (u. a. YouTube) | mittel | ja | behoben |
 | BUG-018 | Rückfall des YouTube-Notfallskripts verbraucht Versuche ohne Wirkung | niedrig | ja | behoben |
@@ -116,7 +116,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 
 ### BUG-015 – Hängender Filter-Compiler
 - **Ursache:** Kein Zeitlimit für den Compiler-Prozess; der Zustand «aktualisiert gerade» blieb für immer, jede weitere Aktualisierung kehrte sofort zurück. Ohne Engine wurden zudem alle Seiten die volle Wartezeit angehalten, auch wenn klar war, dass keine Engine entstehen würde.
-- **Korrektur:** Wächter (120 s) beendet den Prozess; endet ein Aktualisierungslauf ohne Engine, werden wartende Anfragen sofort freigegeben und der Zustand ehrlich gemeldet. **Prüfung:** `firststart-hung-compiler`, `firststart-timeout` (geschrieben, noch nicht ausgeführt bzw. nicht wiederholt).
+- **Korrektur:** Wächter (120 s) beendet den Prozess; endet ein Aktualisierungslauf ohne Engine, werden wartende Anfragen sofort freigegeben und der Zustand ehrlich gemeldet. **Prüfung:** `firststart-hung-compiler`, `firststart-timeout`. **Ergebnis:** beide bestanden (8. Dezember).
 
 ### BUG-016 – YouTube startet nicht von selbst
 - **Reproduktion:** Neues Profil, YouTube-Video direkt öffnen: Player bleibt im Zustand «nicht gestartet».
