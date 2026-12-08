@@ -1,5 +1,5 @@
 import { app, shell, type DownloadItem, type Session, type WebContents } from 'electron';
-import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { hostnameOf, type DownloadAction, type DownloadEntry, type DownloadStatus } from '@browser/shared';
 import { isDangerousFilename, sanitizeFilename, uniquePath } from '@browser/security-engine';
@@ -55,12 +55,67 @@ export class DownloadService {
   private nextPrivateId = -1;
   private notifyTimer: NodeJS.Timeout | null = null;
 
+  private shuttingDown = false;
+
   constructor(private readonly services: Services) {
-    // Held executables that were never confirmed before the browser exited are removed.
-    for (const entry of services.downloadStore.list()) {
-      if (entry.status === 'awaiting-confirmation' && entry.path.endsWith(HOLD_SUFFIX)) rmSync(entry.path, { force: true });
+    this.recoverAfterRestart();
+  }
+
+  /**
+   * Entries that were still open when the browser last stopped (normal exit, crash or power loss).
+   * None of them can be continued, so the list must say so and no half-written file may stay
+   * behind under the name of a finished download.
+   */
+  private recoverAfterRestart(): void {
+    const now = Date.now();
+    for (const entry of this.services.downloadStore.list(5000)) {
+      if (entry.status !== 'progressing' && entry.status !== 'paused' && entry.status !== 'awaiting-confirmation') continue;
+      const held = entry.status === 'awaiting-confirmation' || entry.path.endsWith(HOLD_SUFFIX);
+      try {
+        if (held) {
+          // Never confirmed: the parked data is removed and the entry counts as cancelled.
+          if (entry.path.endsWith(HOLD_SUFFIX)) rmSync(entry.path, { force: true });
+        } else if (entry.path && existsSync(entry.path) && (entry.totalBytes <= 0 || statSync(entry.path).size < entry.totalBytes)) {
+          rmSync(entry.path, { force: true });
+        }
+      } catch {
+        /* file is locked or already gone */
+      }
+      this.services.downloadStore.update(entry.id, { status: held ? 'cancelled' : 'interrupted', receivedBytes: entry.receivedBytes, totalBytes: entry.totalBytes, endedAt: entry.endedAt ?? now });
     }
-    services.downloadStore.markStaleAsInterrupted();
+  }
+
+  /**
+   * Browser is quitting: running transfers are stopped in an orderly way (Chromium removes
+   * its partial files) and recorded as interrupted; unconfirmed executables are removed.
+   */
+  shutdown(): void {
+    this.shuttingDown = true;
+    const now = Date.now();
+    for (const record of [...this.active.values()]) {
+      const heldRecord = this.held.get(record.entry.id);
+      record.entry.status = heldRecord && !heldRecord.confirmed ? 'cancelled' : 'interrupted';
+      record.entry.endedAt = now;
+      record.entry.receivedBytes = record.item.getReceivedBytes();
+      if (record.persistent) this.persist(record);
+      const partial = record.item.getSavePath();
+      try {
+        record.item.cancel();
+        if (partial) rmSync(partial, { force: true });
+      } catch {
+        /* already finished */
+      }
+    }
+    this.active.clear();
+    for (const heldRecord of this.held.values()) {
+      rmSync(heldRecord.tempPath, { force: true });
+      if (heldRecord.entry.status === 'awaiting-confirmation') {
+        heldRecord.entry.status = 'cancelled';
+        heldRecord.entry.endedAt = now;
+        if (heldRecord.persistent) this.persist(heldRecord);
+      }
+    }
+    this.held.clear();
   }
 
   downloadDirectory(): string {
@@ -136,11 +191,22 @@ export class DownloadService {
       }
       entry.receivedBytes = received;
       entry.totalBytes = item.getTotalBytes();
+      if (!entry.path && !hold) {
+        // Path chosen in the save dialog: record it right away, so a crash does not leave an unknown partial file.
+        const chosen = item.getSavePath();
+        if (chosen) {
+          entry.path = chosen;
+          entry.filename = basename(chosen);
+          if (record.persistent) this.persist(record);
+        }
+      }
       if (entry.status !== 'awaiting-confirmation') entry.status = state === 'interrupted' ? 'interrupted' : item.isPaused() ? 'paused' : 'progressing';
       this.notify();
     });
 
     item.once('done', (_e, state) => {
+      // During shutdown the final state was already recorded by shutdown().
+      if (this.shuttingDown) return;
       this.active.delete(entry.id);
       entry.receivedBytes = item.getReceivedBytes();
       entry.totalBytes = item.getTotalBytes() || entry.receivedBytes;

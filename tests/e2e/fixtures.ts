@@ -45,6 +45,27 @@ export const INITIAL_LISTS = {
   security: ['! Title: E2E security', '||malware.localhost^'].join('\n'),
 };
 
+const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+
+/** One second of silence, 8 kHz mono 8 bit. */
+function silentWav(): Buffer {
+  const samples = 8000;
+  const wav = Buffer.alloc(44 + samples, 128);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + samples, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(8000, 24);
+  wav.writeUInt32LE(8000, 28);
+  wav.writeUInt16LE(1, 32);
+  wav.writeUInt16LE(8, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples, 40);
+  return wav;
+}
+
 const page = (title: string, body: string, head = '') => `<!doctype html><html><head><meta charset="utf-8"><title>${title}</title>${head}</head><body>${body}</body></html>`;
 
 function sitePages(port: number): Record<string, string> {
@@ -107,6 +128,29 @@ function sitePages(port: number): Record<string, string> {
     '/permission.html': page('Permission', '<script>window.ask = () => Notification.requestPermission();</script>'),
     '/landing.html': page('Landing', '<p id="q"></p><script>document.getElementById("q").textContent = location.search;</script>'),
     '/long.html': page('Find', '<p>alpha beta gamma alpha delta alpha</p>'),
+    '/icon.html': page('Icon', '<p>page with an icon</p><a id="next" href="/icon2.html">next</a>', '<link rel="icon" type="image/png" href="/icon.png">'),
+    '/icon2.html': page('Icon 2', '<p>second page, same icon</p>', '<link rel="icon" type="image/png" href="/icon.png">'),
+    '/collapse.html': page(
+      'Collapse',
+      `<p id="before">text before</p>
+      <iframe id="adframe" src="${u('adnet', '/frame.html')}" width="300" height="250" style="border:0"></iframe>
+      <img id="adimg" src="${u('adnet', '/banner.png')}" width="728" height="90" alt="advertisement">
+      <img id="okimg" src="/icon.png" width="16" height="16" alt="">
+      <iframe id="okframe" src="/second.html" width="200" height="100"></iframe>
+      <script>setTimeout(() => { const i = new Image(); i.id = 'lateimg'; i.width = 300; i.height = 100; i.src = '${u('adnet', '/late.png')}'; document.body.appendChild(i); }, 200);</script>`,
+    ),
+    '/embeds-auth.html': page('Embeds auth', `<p id="t">page with a password-protected image from another site</p><img id="pw" src="${u('authimg', '/pic.png')}" width="10" height="10">`),
+    '/media.html': page(
+      'Media',
+      `<audio id="a"></audio>
+      <script>
+        // One second of silence: whether play() is allowed depends only on the autoplay policy.
+        const a = document.getElementById('a'); a.src = '/silence.wav';
+        window.autoplayResult = 'pending';
+        a.play().then(() => { window.autoplayResult = 'played'; }, (e) => { window.autoplayResult = 'refused:' + e.name; });
+      </script>
+      <form><input id="field" name="field"></form>`,
+    ),
   };
 }
 
@@ -125,7 +169,8 @@ function generateCertificate(dir: string): { key: Buffer; cert: Buffer } | null 
   return null;
 }
 
-export async function startFixtures(tmpDir: string): Promise<Fixtures> {
+/** `fixedPort` keeps addresses stable across several browser processes (restart tests). */
+export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixtures> {
   const hits: string[] = [];
   const lists = { ...INITIAL_LISTS };
   let pages: Record<string, string> = {};
@@ -138,8 +183,29 @@ export async function startFixtures(tmpDir: string): Promise<Fixtures> {
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers });
       res.end(body);
     };
+    if (host === 'authimg') return send(401, 'text/plain', 'auth required', { 'WWW-Authenticate': 'Basic realm="image"' });
     if (host === 'site') {
       if (url.pathname === '/first-party.js') return send(200, 'text/javascript', 'window.firstPartyLoaded = true;');
+      if (url.pathname === '/silence.wav') return send(200, 'audio/wav', silentWav());
+      if (url.pathname === '/icon.png' || url.pathname === '/favicon.ico') return send(200, 'image/png', PNG_1X1, { 'Cache-Control': 'max-age=3600' });
+      if (url.pathname === '/auth') {
+        // HTTP Basic authentication: user "tester", password "s3cret".
+        if (req.headers.authorization === `Basic ${Buffer.from('tester:s3cret').toString('base64')}`) return send(200, 'text/html', page('Signed in', '<p id="ok">AUTH OK</p>'));
+        return send(401, 'text/html', page('Unauthorized', '<p id="denied">401 – sign-in required</p>'), { 'WWW-Authenticate': 'Basic realm="Test realm"' });
+      }
+      if (url.pathname === '/slow.bin') {
+        // 1 MB announced, delivered in small pieces over many seconds.
+        res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Length': String(1024 * 1024), 'Content-Disposition': 'attachment; filename="slow.bin"' });
+        let sent = 0;
+        const timer = setInterval(() => {
+          if (sent >= 1024 * 1024 || res.destroyed) return clearInterval(timer);
+          res.write(Buffer.alloc(8192, 3));
+          sent += 8192;
+          if (sent >= 1024 * 1024) res.end();
+        }, 150);
+        res.on('close', () => clearInterval(timer));
+        return;
+      }
       if (url.pathname === '/file.bin') return send(200, 'application/octet-stream', Buffer.alloc(4096, 7), { 'Content-Disposition': 'attachment; filename="report.bin"' });
       if (url.pathname === '/setup.exe') return send(200, 'application/octet-stream', Buffer.alloc(2048, 1), { 'Content-Disposition': 'attachment; filename="setup.exe"' });
       if (url.pathname === '/traversal') return send(200, 'application/octet-stream', Buffer.alloc(64, 2), { 'Content-Disposition': 'attachment; filename="..\\\\..\\\\evil.txt"' });
@@ -148,6 +214,7 @@ export async function startFixtures(tmpDir: string): Promise<Fixtures> {
       return body ? send(200, 'text/html; charset=utf-8', body) : send(404, 'text/plain', 'not found');
     }
     if (host === 'adnet') {
+      if (url.pathname.endsWith('.png')) return send(200, 'image/png', PNG_1X1);
       if (url.pathname === '/ad.js') return send(200, 'text/javascript', 'window.adLoaded = true;');
       if (url.pathname === '/allowed.js') return send(200, 'text/javascript', 'window.allowedLoaded = true;');
       return send(200, 'text/html', page('Ad network', 'AD CONTENT'));
@@ -160,7 +227,7 @@ export async function startFixtures(tmpDir: string): Promise<Fixtures> {
   };
 
   const server: Server = createServer(handler);
-  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  await new Promise<void>((resolve) => server.listen(fixedPort, '127.0.0.1', resolve));
   const port = (server.address() as AddressInfo).port;
   pages = sitePages(port);
 

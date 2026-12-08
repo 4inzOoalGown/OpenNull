@@ -68,6 +68,18 @@ export function ShieldPopup({ tab, onClose }: { tab: TabState; onClose: () => vo
             {row('popups', t('shield.popupBlock'))}
             {row('stripTrackingParams', t('shield.params'))}
             {/(^|\.)youtube\.com$/.test(info.host) && row('sponsorblock', t('shield.sponsorblock'))}
+            {info.autoplay.blockedGlobally && (
+              <label className="shield-row" key="autoplay">
+                <span className="grow">{t('shield.autoplay')}</span>
+                <input
+                  type="checkbox"
+                  className="toggle"
+                  checked={info.autoplay.allowedHere}
+                  // Only a deviation from the site's default is stored.
+                  onChange={(e) => void call('site.setSetting', { host: info.host, key: 'autoplay', value: e.target.checked === info.autoplay.defaultHere ? null : e.target.checked, reloadTabId: tab.id }).then(load)}
+                />
+              </label>
+            )}
             <p className="faint small" style={{ marginTop: 6 }}>{t('shield.securityNote')}</p>
           </div>
           {info.blockedPopups.length > 0 && (

@@ -57,6 +57,8 @@ html, body { background: transparent; overflow: hidden; }
 .bm-item:hover { background: var(--c-hover); }
 .bar.permission { background: var(--c-accent-soft); padding-top: 6px; padding-bottom: 6px; flex-wrap: wrap; }
 .bar.find input { width: 240px; }
+.bar.auth input { width: 170px; }
+.bar.auth .warn { color: var(--c-danger, #b3261e); }
 
 /* ---- overlays (drawn over the web page while open) */
 .backdrop { position: absolute; inset: 0; z-index: 1; }

@@ -7,9 +7,26 @@
  */
 import { ipcRenderer, webFrame } from 'electron';
 import { DOMMonitor } from '@ghostery/adblocker-content';
-import { IPC_CONTENT_DOM, IPC_CONTENT_INIT, type ContentInit } from '@browser/shared';
+import { IPC_CONTENT_COLLAPSE, IPC_CONTENT_DOM, IPC_CONTENT_INIT, type ContentInit } from '@browser/shared';
 import { startExtendedRules } from './extended.js';
 import { startYouTubeModule } from './youtube.js';
+
+/**
+ * Takes elements whose request was blocked out of the layout, so no empty box or
+ * "broken image" symbol stays behind. Only elements that point at exactly the blocked URL are touched.
+ */
+function collapseBlocked(urls: unknown): void {
+  if (!Array.isArray(urls) || urls.length === 0) return;
+  const blocked = new Set<string>();
+  for (const url of urls.slice(0, 200)) if (typeof url === 'string') blocked.add(url);
+  const candidates = document.querySelectorAll<HTMLElement>('img, iframe, embed, object, video, audio, picture > source');
+  for (const element of candidates) {
+    const source = (element as HTMLImageElement).currentSrc || (element as HTMLImageElement).src || (element as HTMLObjectElement).data || '';
+    if (!source || !blocked.has(source)) continue;
+    const target = element.tagName === 'SOURCE' && element.parentElement ? element.parentElement : element;
+    target.style.setProperty('display', 'none', 'important');
+  }
+}
 
 function boot(): void {
   const protocol = window.location.protocol;
@@ -24,6 +41,11 @@ function boot(): void {
   if (!init) return;
 
   if (init.active) {
+    ipcRenderer.on(IPC_CONTENT_COLLAPSE, (_event, urls: unknown) => {
+      // The element may be inserted a moment after its request was decided.
+      collapseBlocked(urls);
+      setTimeout(() => collapseBlocked(urls), 300);
+    });
     for (const script of init.scripts) {
       // Main world, exempt from the page's CSP, executed before page scripts.
       // Each scriptlet gets its own block scope: several of them declare the same top-level

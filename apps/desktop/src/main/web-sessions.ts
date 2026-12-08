@@ -2,7 +2,9 @@ import { app, session, type Session } from 'electron';
 import type { CertificateSummary } from '@browser/shared';
 import { BRANDING } from '@browser/shared';
 import { installInternalProtocol } from './protocol.js';
+import { clearPrivateContentState } from './content-ipc.js';
 import type { Services } from './services.js';
+import { faviconCaches } from './tab.js';
 
 const CERT_CACHE_LIMIT = 500;
 
@@ -23,6 +25,8 @@ export class WebSessions {
   private privateWindows = 0;
   readonly userAgent: string;
   private readonly certificates = new Map<string, CertificateSummary>();
+  /** Certificates seen in private windows: kept apart so they disappear with the private session. */
+  private readonly privateCertificates = new Map<string, CertificateSummary>();
 
   constructor(private readonly services: Services) {
     // A stock Chrome user agent: no product or Electron token that would single this browser out.
@@ -57,8 +61,9 @@ export class WebSessions {
     target.setCertificateVerifyProc((request, callback) => {
       try {
         const c = request.certificate;
-        if (this.certificates.size >= CERT_CACHE_LIMIT) this.certificates.delete(this.certificates.keys().next().value as string);
-        this.certificates.set(request.hostname, {
+        const store = isPrivate ? this.privateCertificates : this.certificates;
+        if (store.size >= CERT_CACHE_LIMIT) store.delete(store.keys().next().value as string);
+        store.set(request.hostname, {
           subject: c.subjectName, issuer: c.issuerName, validFrom: c.validStart * 1000, validTo: c.validExpiry * 1000, fingerprint: c.fingerprint,
         });
       } catch {
@@ -68,8 +73,8 @@ export class WebSessions {
     });
   }
 
-  certificateFor(hostname: string): CertificateSummary | null {
-    return this.certificates.get(hostname) ?? null;
+  certificateFor(hostname: string, isPrivate = false): CertificateSummary | null {
+    return (isPrivate ? this.privateCertificates : this.certificates).get(hostname) ?? null;
   }
 
   acquirePrivate(): Session {
@@ -91,6 +96,11 @@ export class WebSessions {
     this.privateSession = null;
     this.services.permissions.clearPrivate();
     this.services.downloads.clearPrivate();
+    // In-memory traces of what was visited in the private windows.
+    faviconCaches.private.clear();
+    this.privateCertificates.clear();
+    this.services.pipeline.clearPrivate();
+    clearPrivateContentState();
     try {
       await old.clearStorageData();
       await old.clearCache();

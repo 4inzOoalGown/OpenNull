@@ -16,7 +16,7 @@
     "start:fast": "electron apps/desktop",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "test": "vitest run",
-    "test:e2e": "node scripts/build.mjs --e2e && electron apps/desktop/dist/e2e/runner.cjs",
+    "test:e2e": "node scripts/build.mjs --e2e && node scripts/run-e2e.mjs",
     "test:all": "npm run typecheck && npm run test && npm run test:e2e",
     "bench": "node scripts/build.mjs && node scripts/bench-engine.mjs",
     "audit:deps": "npm audit --omit=dev",

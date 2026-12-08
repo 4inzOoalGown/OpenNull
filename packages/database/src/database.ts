@@ -104,7 +104,12 @@ export class AppDatabase {
     }
   }
 
+  /** False after close(); late callers can check instead of running into an error. */
+  isOpen = true;
+
   close(): void {
+    if (!this.isOpen) return;
+    this.isOpen = false;
     this.statements.clear();
     try {
       this.raw.exec('PRAGMA wal_checkpoint(TRUNCATE)');

@@ -1,11 +1,11 @@
 import { WebContentsView, type WebContents, type WebPreferences } from 'electron';
 import {
-  BRANDING, INTERNAL_PAGES, emptyCounts, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
+  BRANDING, INTERNAL_PAGES, emptyCounts, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl, siteAllowsAutoplay,
   type BlockCounts, type BlockedPopup, type ConnectionState, type InterstitialInfo, type StatCategory, type TabState,
 } from '@browser/shared';
 import { checkContentNavigation, decidePopup, isAllowedBrowserInitiated, isCertificateError, isHttpsFallbackError } from '@browser/security-engine';
 import type { BrowserWindowController } from './browser-window.js';
-import { showPageContextMenu } from './menus.js';
+import { menuText, showPageContextMenu } from './menus.js';
 import { PATHS } from './paths.js';
 import type { PageContext } from './request-pipeline.js';
 import type { Services } from './services.js';
@@ -14,7 +14,41 @@ let nextTabId = 1;
 const ZOOM_STEPS = [0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5];
 const MAX_BLOCKED_POPUPS = 50;
 const FAVICON_MAX_BYTES = 200 * 1024;
-const faviconCache = new Map<string, string>();
+const FAVICON_CACHE_LIMIT = 300;
+
+/**
+ * Icons are fetched by the browser process, once per icon URL: results (including "no usable icon")
+ * are cached and concurrent requests for the same icon share one download. Private windows have
+ * their own cache, which is dropped together with the private session.
+ */
+class FaviconCache {
+  private readonly entries = new Map<string, string | null>();
+  private readonly inFlight = new Map<string, Promise<string | null>>();
+
+  get(iconUrl: string, fetchIcon: () => Promise<string | null>): Promise<string | null> {
+    if (this.entries.has(iconUrl)) return Promise.resolve(this.entries.get(iconUrl) ?? null);
+    let pending = this.inFlight.get(iconUrl);
+    if (!pending) {
+      pending = fetchIcon()
+        .catch(() => null)
+        .then((data) => {
+          this.inFlight.delete(iconUrl);
+          if (this.entries.size >= FAVICON_CACHE_LIMIT) this.entries.delete(this.entries.keys().next().value as string);
+          this.entries.set(iconUrl, data);
+          return data;
+        });
+      this.inFlight.set(iconUrl, pending);
+    }
+    return pending;
+  }
+  clear(): void {
+    this.entries.clear();
+  }
+  get size(): number {
+    return this.entries.size;
+  }
+}
+export const faviconCaches = { normal: new FaviconCache(), private: new FaviconCache() };
 
 export interface TabInit {
   url?: string;
@@ -25,7 +59,16 @@ export interface TabInit {
   discarded?: boolean;
   /** Adopt the WebContents Chromium created for an allowed window.open(). */
   adopt?: WebContents;
+  /** Back/forward history to bring back when the tab is loaded (session restore). */
+  history?: TabHistory;
 }
+
+/** History of a web tab that currently has no renderer (asleep or not yet restored). */
+export interface TabHistory {
+  entries: { url: string; title: string; pageState?: string }[];
+  index: number;
+}
+const MAX_SAVED_ENTRIES = 30;
 
 interface Interstitial {
   view: WebContentsView;
@@ -88,6 +131,19 @@ export class Tab {
   private httpFallbackUrl: string | null = null;
   private destroyed = false;
   private interstitialShownAt = 0;
+  /**
+   * Internal pages and web pages live in different views (different privileges), and each view
+   * has its own history. These two stacks connect them: URLs to return to when the view's own
+   * history is exhausted. Without them "back" from a web page could never reach the new-tab page.
+   */
+  private backStack: string[] = [];
+  private forwardStack: string[] = [];
+  /** The next committed navigation of the web view was started by a history traversal of this tab. */
+  private traversalPending = false;
+  /** Generation of the web preferences this tab's view was created with (see WindowManager.webPrefsGeneration). */
+  private prefsGeneration = 0;
+  /** History to restore when a sleeping tab wakes up. */
+  private sleepingHistory: TabHistory | null = null;
 
   readonly pageContext: PageContext;
 
@@ -97,6 +153,7 @@ export class Tab {
     this.pinned = init.pinned ?? false;
     this.groupId = init.groupId ?? null;
     this.discarded = init.discarded ?? false;
+    if (this.discarded && init.history) this.sleepingHistory = init.history;
     const self = this;
     this.pageContext = {
       tabId: this.id,
@@ -114,6 +171,8 @@ export class Tab {
     };
     if (init.adopt) {
       this.kind = 'web';
+      // Created by Chromium with the opener's preferences, which are the current ones.
+      this.prefsGeneration = this.services.windows.webPrefsGeneration;
       this.attachView(new WebContentsView({ webContents: init.adopt }));
       this.url = init.adopt.getURL();
     } else if (!this.discarded) {
@@ -144,6 +203,7 @@ export class Tab {
     const wc = view.webContents;
     this.services.windows.unregisterTabContents(wc.id);
     this.services.permissions.onTabNavigated(wc.id, null);
+    this.services.auth.cancelFor(wc.id);
     this.window.detachView(view);
     if (!wc.isDestroyed()) wc.close({ waitForBeforeUnload: false });
   }
@@ -152,13 +212,69 @@ export class Tab {
     if (this.view && this.kind === kind && !this.view.webContents.isDestroyed()) return this.view;
     this.dropView();
     this.kind = kind;
+    this.prefsGeneration = this.services.windows.webPrefsGeneration;
     this.attachView(new WebContentsView({ webPreferences: webPreferencesFor(kind, this.services, this.window) }));
     return this.view!;
+  }
+
+  /** True when a setting that is fixed at view creation (autoplay policy) changed since this view was created. */
+  private get hasStalePreferences(): boolean {
+    return this.kind === 'web' && this.view !== null && this.prefsGeneration !== this.services.windows.webPrefsGeneration;
+  }
+
+  /**
+   * Replaces the web view by a new one with current preferences and the same history
+   * (including scroll positions and form contents of the entries). Returns false when there was nothing to carry over.
+   */
+  private recreateWebView(): boolean {
+    const wc = this.webContents;
+    if (!wc || this.kind !== 'web') return false;
+    const entries = wc.navigationHistory.getAllEntries();
+    const index = wc.navigationHistory.getActiveIndex();
+    const zoom = wc.getZoomFactor();
+    this.clearInterstitial();
+    this.dropView();
+    const view = this.ensureView('web');
+    if (entries.length === 0) return false;
+    this.loading = true;
+    view.webContents.navigationHistory.restore({ entries, index: Math.max(0, Math.min(index, entries.length - 1)) }).then(
+      () => {
+        if (this.view === view && zoom !== 1) view.webContents.setZoomFactor(zoom);
+      },
+      () => undefined,
+    );
+    return true;
+  }
+
+  /** Applies changed web preferences to a tab that is shown again (see WindowManager.onWebPreferencesChanged). */
+  refreshStalePreferences(): void {
+    // A tab that is playing media is left alone; it picks the change up with its next navigation.
+    if (!this.hasStalePreferences || this.mediaPlaying || this.audible) return;
+    this.recreateWebView();
+  }
+
+  /**
+   * History of the web view. `withState` includes scroll positions and form contents
+   * (kept in memory for a sleeping tab, never written to disk).
+   */
+  captureHistory(withState: boolean): TabHistory | null {
+    if (this.discarded || !this.view) return this.sleepingHistory ? { index: this.sleepingHistory.index, entries: this.sleepingHistory.entries.map((e) => (withState ? e : { url: e.url, title: e.title })) } : null;
+    const wc = this.webContents;
+    if (!wc || this.kind !== 'web') return null;
+    const all = wc.navigationHistory.getAllEntries();
+    const active = wc.navigationHistory.getActiveIndex();
+    if (active < 0 || active >= all.length || !all.every((e) => isHttpUrl(e.url) || e.url.startsWith('file://'))) return null;
+    // Keep a window of entries around the current one.
+    const start = Math.max(0, Math.min(active - Math.floor(MAX_SAVED_ENTRIES / 2), all.length - MAX_SAVED_ENTRIES));
+    const entries = all.slice(start, start + MAX_SAVED_ENTRIES).map((e) => ({ url: e.url, title: e.title.slice(0, 300), ...(withState && e.pageState ? { pageState: e.pageState } : {}) }));
+    return { entries, index: active - start };
   }
 
   /** Releases the renderer but keeps the tab in the strip. */
   discard(): void {
     if (this.discarded || !this.view) return;
+    // A tab that shows a warning or crashed has no page worth restoring – it reloads its address.
+    this.sleepingHistory = this.interstitial || this.crashed ? null : this.captureHistory(true);
     this.clearInterstitial();
     this.dropView();
     this.discarded = true;
@@ -171,7 +287,21 @@ export class Tab {
   ensureLoaded(): void {
     if (!this.discarded) return;
     this.discarded = false;
-    this.loadUrl(this.url || this.window.newTabUrl());
+    const history = this.sleepingHistory;
+    this.sleepingHistory = null;
+    const current = history?.entries[history.index];
+    // Wake up with the tab's back/forward history when there is one for exactly this page.
+    if (history && current && current.url === this.url && history.entries.length > 1 && isAllowedBrowserInitiated(current.url) && !isInternalUrl(current.url)) {
+      const view = this.ensureView('web');
+      this.loading = true;
+      this.traversalPending = true;
+      this.window.scheduleStatePush();
+      view.webContents.navigationHistory.restore(history).catch(() => {
+        /* reported through did-fail-load */
+      });
+      return;
+    }
+    this.loadUrl(this.url || this.window.newTabUrl(), { traversal: true });
   }
 
   destroy(): void {
@@ -182,8 +312,11 @@ export class Tab {
 
   // ----------------------------------------------------------------- navigation
 
-  /** Browser-initiated navigation (address bar, bookmarks, restore, internal links). */
-  loadUrl(url: string): void {
+  /**
+   * Browser-initiated navigation (address bar, bookmarks, restore, internal links).
+   * `traversal` marks a move within the tab's existing history (back / forward / wake-up), which must not change the stacks.
+   */
+  loadUrl(url: string, options: { traversal?: boolean } = {}): void {
     if (this.destroyed || !isAllowedBrowserInitiated(url)) return;
     let kind: 'web' | 'internal' = 'web';
     if (isInternalUrl(url)) {
@@ -195,6 +328,18 @@ export class Tab {
     this.discarded = false;
     this.crashed = false;
     this.httpFallbackUrl = null;
+    // The current view is about to be replaced (other kind of page, or its preferences are outdated):
+    // its history would be lost, so remember where we came from.
+    const replacesView = this.view !== null && (this.kind !== kind || this.hasStalePreferences);
+    if (!options.traversal) {
+      if (replacesView && this.url && this.url !== url && isAllowedBrowserInitiated(this.url)) {
+        this.backStack.push(this.url);
+        if (this.backStack.length > 50) this.backStack.shift();
+      }
+      this.forwardStack = [];
+    }
+    if (replacesView && this.kind === kind) this.dropView();
+    this.traversalPending = options.traversal === true && kind === 'web';
     const view = this.ensureView(kind);
     this.url = url;
     this.loading = true;
@@ -213,18 +358,36 @@ export class Tab {
     if (resolved.kind === 'url' && resolved.schemeAdded && resolved.url.startsWith('https://')) this.httpFallbackUrl = resolved.url.replace(/^https:/, 'http:');
   }
 
+  canGoBack(): boolean {
+    if (this.interstitial) return true;
+    return (this.webContents?.navigationHistory.canGoBack() ?? false) || this.backStack.length > 0;
+  }
+  canGoForward(): boolean {
+    return (this.webContents?.navigationHistory.canGoForward() ?? false) || this.forwardStack.length > 0;
+  }
+
   goBack(): void {
     if (this.interstitial) return this.interstitialBack();
     const wc = this.webContents;
-    if (wc?.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
+    if (wc?.navigationHistory.canGoBack()) return wc.navigationHistory.goBack();
+    const previous = this.backStack.pop();
+    if (previous === undefined) return;
+    if (this.url) this.forwardStack.push(this.url);
+    this.loadUrl(previous, { traversal: true });
   }
   goForward(): void {
     const wc = this.webContents;
-    if (wc?.navigationHistory.canGoForward()) wc.navigationHistory.goForward();
+    if (wc?.navigationHistory.canGoForward()) return wc.navigationHistory.goForward();
+    const next = this.forwardStack.pop();
+    if (next === undefined) return;
+    if (this.url) this.backStack.push(this.url);
+    this.loadUrl(next, { traversal: true });
   }
   reload(ignoreCache = false): void {
     if (this.discarded) return this.ensureLoaded();
-    if (this.interstitial || this.crashed) return this.loadUrl(this.url);
+    if (this.interstitial || this.crashed) return this.loadUrl(this.url, { traversal: true });
+    // Outdated preferences: a reload is the moment to apply them (history, scroll position and form contents are kept).
+    if (this.hasStalePreferences && this.recreateWebView()) return;
     const wc = this.webContents;
     if (!wc) return;
     if (ignoreCache) wc.reloadIgnoringCache();
@@ -263,7 +426,7 @@ export class Tab {
     this.wireInternalContents(view.webContents);
     void view.webContents.loadURL(internalUrl('interstitial')).catch(() => {});
     this.url = info.url;
-    this.title = info.host || info.url;
+    this.title = menuText(this.services, `interstitial.title.${info.kind}`, { host: info.host || info.url });
     this.loading = false;
     this.window.onTabViewChanged(this);
   }
@@ -283,14 +446,14 @@ export class Tab {
     const current = this.interstitial;
     if (!current || !current.info.canProceed) return;
     current.onProceed?.();
-    this.loadUrl(current.info.url);
+    this.loadUrl(current.info.url, { traversal: true });
   }
 
   interstitialBack(): void {
     this.clearInterstitial();
     const wc = this.webContents;
-    if (wc?.navigationHistory.canGoBack()) wc.navigationHistory.goBack();
-    else this.loadUrl(this.window.newTabUrl());
+    if (wc?.navigationHistory.canGoBack() || this.backStack.length > 0) this.goBack();
+    else this.loadUrl(this.window.newTabUrl(), { traversal: true });
   }
 
   // ----------------------------------------------------------------- pipeline callbacks
@@ -363,13 +526,19 @@ export class Tab {
     });
 
     wc.on('did-navigate', (_e, url, httpResponseCode) => {
+      // A new navigation (not a step through existing history) starts a new branch; the way "forward" to another view is gone then.
+      if (this.traversalPending) this.traversalPending = false;
+      else if (this.forwardStack.length > 0 && !wc.navigationHistory.canGoForward()) this.forwardStack = [];
       const previousOrigin = safeParseUrl(this.committedUrl)?.origin ?? null;
       this.committedUrl = url;
       const origin = safeParseUrl(url)?.origin ?? null;
       if (origin !== previousOrigin) this.services.permissions.onTabNavigated(wc.id, origin);
+      this.allowSiteAutoplay(wc, url);
       if (this.interstitial) return;
       this.url = url;
-      this.favicon = null;
+      // Chromium reports a page icon only when it differs from the previous document's. Within a site
+      // the icon therefore stays until a different one is announced; it is dropped when the site changes.
+      if (origin !== previousOrigin) this.favicon = null;
       this.title = '';
       this.historyEntryId = null;
       if (isHttpUrl(url) && !this.window.isPrivate && settings().privacy.historyEnabled && httpResponseCode > 0 && httpResponseCode < 400) {
@@ -419,7 +588,7 @@ export class Tab {
       this.httpFallbackUrl = null;
       if (fallback && (isHttpsFallbackError(errorCode) || isCertificateError(errorCode))) {
         const httpHost = hostnameOf(fallback);
-        this.showInterstitial({ kind: 'http', url: fallback, host: httpHost, detail: errorDescription, canProceed: true }, () => this.services.pipeline.httpAllowedHosts.add(httpHost), validatedURL);
+        this.showInterstitial({ kind: 'http', url: fallback, host: httpHost, detail: errorDescription, canProceed: true }, () => this.services.pipeline.allowHttp(httpHost, this.window.isPrivate), validatedURL);
         return;
       }
       if (isCertificateError(errorCode)) {
@@ -468,6 +637,19 @@ export class Tab {
       if (input.type === 'mouseDown' || input.type === 'touchStart' || input.type === 'gestureTapDown') this.noteGesture(true);
       else if (input.type === 'mouseUp' || input.type === 'touchEnd' || input.type === 'gestureTap') this.noteGesture(false);
     });
+  }
+
+  /**
+   * Autoplay is blocked globally through Chromium's "needs a user activation" policy. For sites that
+   * are allowed to start media on their own (media platforms, or sites the user allowed) the new
+   * document gets that activation right when it commits – before any page script asks to play.
+   * Pop-ups are unaffected: the pop-up guard only counts real mouse and keyboard input.
+   */
+  private allowSiteAutoplay(wc: WebContents, url: string): void {
+    if (!this.services.settings.get().tabs.blockAutoplay || !isHttpUrl(url)) return;
+    const host = hostnameOf(url);
+    if (!siteAllowsAutoplay(host, this.services.siteSettings.get(host))) return;
+    wc.executeJavaScript('void 0', true).catch(() => undefined);
   }
 
   private noteGesture(startsNewGesture: boolean): void {
@@ -523,24 +705,18 @@ export class Tab {
   }
 
   private async loadFavicon(iconUrl: string, pageUrl: string): Promise<void> {
-    try {
-      let data = faviconCache.get(iconUrl);
-      if (!data) {
-        const response = await this.window.session.fetch(iconUrl, { credentials: 'omit' });
-        const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-        if (!response.ok || !/^image\/(png|x-icon|vnd\.microsoft\.icon|jpeg|gif|webp|svg\+xml)$/.test(type)) return;
-        const bytes = Buffer.from(await response.arrayBuffer());
-        if (bytes.byteLength === 0 || bytes.byteLength > FAVICON_MAX_BYTES) return;
-        data = `data:${type};base64,${bytes.toString('base64')}`;
-        if (faviconCache.size > 300) faviconCache.delete(faviconCache.keys().next().value as string);
-        faviconCache.set(iconUrl, data);
-      }
-      if (this.webContents?.getURL() === pageUrl) {
-        this.favicon = data;
-        this.window.scheduleStatePush();
-      }
-    } catch {
-      /* no icon */
+    const session = this.window.session;
+    const data = await (this.window.isPrivate ? faviconCaches.private : faviconCaches.normal).get(iconUrl, async () => {
+      const response = await session.fetch(iconUrl, { credentials: 'omit' });
+      const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+      if (!response.ok || !/^image\/(png|x-icon|vnd\.microsoft\.icon|jpeg|gif|webp|svg\+xml)$/.test(type)) return null;
+      const bytes = Buffer.from(await response.arrayBuffer());
+      if (bytes.byteLength === 0 || bytes.byteLength > FAVICON_MAX_BYTES) return null;
+      return `data:${type};base64,${bytes.toString('base64')}`;
+    });
+    if (data && this.webContents?.getURL() === pageUrl) {
+      this.favicon = data;
+      this.window.scheduleStatePush();
     }
   }
 
@@ -573,8 +749,8 @@ export class Tab {
       title: this.title,
       favicon: this.favicon,
       loading: this.loading,
-      canGoBack: this.interstitial ? true : (wc?.navigationHistory.canGoBack() ?? false),
-      canGoForward: wc?.navigationHistory.canGoForward() ?? false,
+      canGoBack: this.canGoBack(),
+      canGoForward: this.canGoForward(),
       pinned: this.pinned,
       muted: this.muted,
       audible: this.audible,

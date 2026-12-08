@@ -1,22 +1,35 @@
 import { app, nativeTheme, screen, type Input, type Rectangle, type WebContents } from 'electron';
 import {
-  BRANDING, CHROME_HOST, INTERNAL_PAGES, IPC_EVENT_CHANNEL, isAllowedSessionUrl, matchShortcut, safeParseUrl,
+  BRANDING, CHROME_HOST, INTERNAL_PAGES, IPC_EVENT_CHANNEL, isAllowedSessionUrl, isHttpUrl, matchShortcut, safeParseUrl,
   type BrowserEventName, type BrowserEvents, type TabGroup,
 } from '@browser/shared';
 import { BrowserWindowController, type WindowInit } from './browser-window.js';
 import type { PageContext } from './request-pipeline.js';
 import type { Services } from './services.js';
-import type { Tab, TabInit } from './tab.js';
+import type { Tab, TabHistory, TabInit } from './tab.js';
 
 interface SavedWindow {
   bounds: Rectangle;
   maximized: boolean;
   activeIndex: number;
   groups: TabGroup[];
-  tabs: { url: string; title: string; pinned: boolean; groupId: string | null }[];
+  tabs: { url: string; title: string; pinned: boolean; groupId: string | null; history?: { entries: { url: string; title: string }[]; index: number } }[];
 }
 interface SavedSession {
   windows: SavedWindow[];
+}
+
+/** Saved history is data from disk: accept only what a tab could have produced itself. */
+function sanitizeHistory(input: unknown, currentUrl: string): TabHistory | undefined {
+  const h = input as { entries?: unknown; index?: unknown } | null | undefined;
+  if (!h || !Array.isArray(h.entries) || typeof h.index !== 'number') return undefined;
+  if (h.entries.length < 2 || h.entries.length > 60 || !Number.isInteger(h.index) || h.index < 0 || h.index >= h.entries.length) return undefined;
+  const entries: TabHistory['entries'] = [];
+  for (const e of h.entries as { url?: unknown; title?: unknown }[]) {
+    if (!e || typeof e.url !== 'string' || e.url.length > 8192 || !(isHttpUrl(e.url) || e.url.startsWith('file://'))) return undefined;
+    entries.push({ url: e.url, title: typeof e.title === 'string' ? e.title.slice(0, 300) : '' });
+  }
+  return entries[h.index]!.url === currentUrl ? { entries, index: h.index } : undefined;
 }
 
 const SESSION_KEY = 'session.current';
@@ -35,6 +48,11 @@ export class WindowManager {
   private hibernateTimer: NodeJS.Timeout | null = null;
   /** True when the previous run did not shut down cleanly (crash, power loss). */
   previousRunCrashed = false;
+  /**
+   * Incremented whenever a setting changes that Chromium only reads when a view is created
+   * (currently the autoplay policy). Tabs compare it with the generation of their own view.
+   */
+  webPrefsGeneration = 1;
 
   constructor(private readonly services: Services) {}
 
@@ -131,7 +149,7 @@ export class WindowManager {
   }
 
   onWindowClosing(window: BrowserWindowController): void {
-    if (!window.isPrivate) {
+    if (!window.isPrivate && this.services.db.isOpen) {
       if (!window.win.isMaximized() && !window.win.isFullScreen()) this.services.kv.setJson('window.bounds', window.win.getBounds());
       // The last normal window keeps its tabs for the next start.
       if (this.windows.filter((w) => !w.isPrivate).length === 1) {
@@ -146,6 +164,16 @@ export class WindowManager {
     if (this.lastFocused === window) this.lastFocused = this.windows[0] ?? null;
     if (window.isPrivate) void this.services.sessions.releasePrivate();
     this.markSessionDirty();
+  }
+
+  /**
+   * Makes a changed creation-time preference effective for tabs that already exist: visible tabs are
+   * rebuilt right away, background tabs when they are shown, reloaded or navigated next.
+   * History, scroll position and form contents survive; a tab that is playing media is not interrupted.
+   */
+  onWebPreferencesChanged(): void {
+    this.webPrefsGeneration += 1;
+    for (const window of this.windows) window.activeTab?.refreshStalePreferences();
   }
 
   applyTheme(): void {
@@ -185,6 +213,14 @@ export class WindowManager {
     }
   }
 
+  broadcastAuthRequests(): void {
+    const all = this.services.auth.pendingRequests();
+    for (const window of this.windows) {
+      const ids = new Set(window.tabs.map((t) => t.id));
+      window.sendToChrome('auth-request', all.filter((r) => ids.has(r.tabId)));
+    }
+  }
+
   pushAllStates(): void {
     for (const window of this.windows) window.scheduleStatePush();
   }
@@ -214,7 +250,8 @@ export class WindowManager {
         maximized: window.win.isMaximized(),
         activeIndex: Math.max(0, tabs.indexOf(window.activeTab as Tab)),
         groups: window.groups,
-        tabs: tabs.map((t) => ({ url: t.url, title: t.title.slice(0, 300), pinned: t.pinned, groupId: t.groupId })),
+        // Back/forward history goes along (addresses and titles only – no page contents).
+        tabs: tabs.map((t) => ({ url: t.url, title: t.title.slice(0, 300), pinned: t.pinned, groupId: t.groupId, history: t.captureHistory(false) ?? undefined })),
       });
     }
     this.services.kv.setJson(SESSION_KEY, { windows } satisfies SavedSession);
@@ -234,7 +271,7 @@ export class WindowManager {
         const tabs: TabInit[] = w.tabs
           .filter((t) => t && typeof t.url === 'string' && isAllowedSessionUrl(t.url))
           .slice(0, 200)
-          .map((t) => ({ url: t.url, title: typeof t.title === 'string' ? t.title : '', pinned: t.pinned === true, groupId: typeof t.groupId === 'string' ? t.groupId : null }));
+          .map((t) => ({ url: t.url, title: typeof t.title === 'string' ? t.title : '', pinned: t.pinned === true, groupId: typeof t.groupId === 'string' ? t.groupId : null, history: sanitizeHistory(t.history, t.url) }));
         if (tabs.length === 0) continue;
         const groups = Array.isArray(w.groups) ? w.groups.filter((g) => g && typeof g.id === 'string' && typeof g.name === 'string').slice(0, 50) : [];
         this.createWindow({
@@ -254,9 +291,17 @@ export class WindowManager {
     }
   }
 
+  /** Browser is quitting in an orderly way: store the complete session once and keep it as it is. */
   markCleanExit(): void {
     this.saveSessionNow();
+    this.sessionFrozen = true;
     this.services.kv.set(CLEAN_EXIT_KEY, '1');
+  }
+
+  /** "Clear on exit": the list of open tabs is browsing history too. */
+  forgetSession(): void {
+    this.sessionFrozen = true;
+    this.services.kv.setJson(SESSION_KEY, { windows: [] } satisfies SavedSession);
   }
 
   // ----------------------------------------------------------------- tab hibernation

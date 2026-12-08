@@ -1,6 +1,7 @@
 import type { AppDatabase, BookmarkStore, DownloadStore, HistoryStore, KeyValueStore, PermissionStore, SettingsStore, SiteSettingsStore, StatsStore } from '@browser/database';
 import type { Settings } from '@browser/shared';
 import type { AdblockService } from './adblock-service.js';
+import type { AuthService } from './auth.js';
 import type { DownloadService } from './downloads.js';
 import type { PermissionService } from './permissions.js';
 import type { RequestPipeline } from './request-pipeline.js';
@@ -23,6 +24,7 @@ export interface Services {
   pipeline: RequestPipeline;
   sessions: WebSessions;
   permissions: PermissionService;
+  auth: AuthService;
   downloads: DownloadService;
   windows: WindowManager;
   /** Applies a new settings object and notifies every interested component. */

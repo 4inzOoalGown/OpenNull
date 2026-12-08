@@ -38,7 +38,7 @@ await Promise.all([
   // Named entries keep the output flat (dist/e2e/<name>.cjs) although the sources live in different folders;
   // the bundles locate preloads and renderer files relative to their own directory.
   withE2e
-    ? esbuild({ ...common, entryPoints: { runner: join(root, 'tests/e2e/runner.ts'), live: join(root, 'tests/e2e/live.ts'), bench: join(root, 'tests/performance/bench.ts') }, outdir: join(dist, 'e2e') })
+    ? esbuild({ ...common, entryPoints: { runner: join(root, 'tests/e2e/runner.ts'), firststart: join(root, 'tests/e2e/firststart.ts'), restart: join(root, 'tests/e2e/restart.ts'), live: join(root, 'tests/e2e/live.ts'), bench: join(root, 'tests/performance/bench.ts') }, outdir: join(dist, 'e2e') })
     : Promise.resolve(),
 ]);
 

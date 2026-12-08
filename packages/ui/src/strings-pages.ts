@@ -93,7 +93,7 @@ export const PAGE_STRINGS: Dictionary = {
   'set.hibernateAfter': ['Ruhezustand nach (Minuten)', 'Hibernate after (minutes)'],
   'set.tabNextToCurrent': ['Neue Tabs neben dem aktuellen Tab öffnen', 'Open new tabs next to the current tab'],
   'set.blockAutoplay': ['Medien mit Ton erst nach einer Interaktion abspielen', 'Play media with sound only after an interaction'],
-  'set.blockAutoplay.desc': ['Verhindert automatisch startende Videos und Werbeclips mit Ton. Stumme Wiedergabe bleibt möglich. Gilt für neu geöffnete Tabs.', 'Prevents videos and ad clips with sound from starting on their own. Muted playback is still possible. Applies to newly opened tabs.'],
+  'set.blockAutoplay.desc': ['Verhindert automatisch startende Videos und Werbeclips mit Ton. Stumme Wiedergabe bleibt möglich. Ausgenommen sind Videoplattformen wie YouTube; jede Webseite lässt sich im Schutzmenü einzeln umstellen.', 'Prevents videos and ad clips with sound from starting on their own. Muted playback is still possible. Media platforms such as YouTube are exempt; every site can be changed individually in the shield menu.'],
   'set.downloadDir': ['Speicherort', 'Download location'],
   'set.downloadDir.default': ['Standard-Downloadordner des Betriebssystems', 'Default download folder of the operating system'],
   'set.askWhere': ['Vor jedem Download nach dem Speicherort fragen', 'Ask where to save each file'],
@@ -119,7 +119,7 @@ export const PAGE_STRINGS: Dictionary = {
   'set.webrtc.public': ['Nur öffentliche Adresse', 'Public address only'],
   'set.webrtc.strict': ['Strikt (nur über Proxy)', 'Strict (proxied only)'],
   'set.clearOnExit': ['Beim Beenden Verlauf, Cookies und Cache löschen', 'Clear history, cookies and cache on exit'],
-  'set.clearOnExit.desc': ['Sie werden dadurch auf allen Webseiten abgemeldet.', 'This signs you out of all sites.'],
+  'set.clearOnExit.desc': ['Löscht auch Webseitendaten und die Liste der geöffneten Tabs. Sie werden dadurch auf allen Webseiten abgemeldet.', 'Also deletes site storage and the list of open tabs. This signs you out of all sites.'],
   'set.fingerprint.note': [
     'Fingerprinting: Bekannte Fingerprinting-Skripte werden über die Filterlisten blockiert, die Browserkennung entspricht einem Standard-Chrome. Canvas-, WebGL- und Audio-Merkmale werden bewusst nicht verfälscht – zufällige Werte würden den Browser leichter erkennbar machen.',
     'Fingerprinting: known fingerprinting scripts are blocked through the filter lists and the user agent matches stock Chrome. Canvas, WebGL and audio characteristics are deliberately not randomised – random values would make the browser easier to identify.',

@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { basename } from 'node:path';
 import {
   BUILTIN_SEARCH_ENGINES, DEFAULT_SETTINGS, DOWNLOAD_ACTIONS, GROUP_COLORS, PERMISSION_NAMES, SITE_SETTING_KEYS, TAB_COMMANDS, ValidationError,
-  applyProtectionLevel, applySettingsPatch, isHttpUrl, safeParseUrl, v,
+  applyProtectionLevel, applySettingsPatch, isAutoplaySite, isHttpUrl, safeParseUrl, siteAllowsAutoplay, v,
   type ApiArg, type ApiMethod, type ApiResult, type Settings, type SettingsPatch, type SiteInfo, type Validator,
 } from '@browser/shared';
 import { isAllowedBrowserInitiated } from '@browser/security-engine';
@@ -74,7 +74,7 @@ function siteInfo(ctx: ApiContext, tab: Tab): SiteInfo {
     url,
     host,
     connection: tab.connectionState(),
-    certificate: parsed?.protocol === 'https:' ? services.sessions.certificateFor(host) : null,
+    certificate: parsed?.protocol === 'https:' ? services.sessions.certificateFor(host, isPrivate) : null,
     blocked: { ...tab.counts },
     blockedPopups: [...tab.blockedPopups],
     permissions: stored,
@@ -83,6 +83,7 @@ function siteInfo(ctx: ApiContext, tab: Tab): SiteInfo {
     level: settings.adblock.level,
     adblockEnabledGlobally: settings.adblock.enabled,
     filtersReady: services.adblock.engines !== null,
+    autoplay: { blockedGlobally: settings.tabs.blockAutoplay, allowedHere: siteAllowsAutoplay(host, services.siteSettings.get(host)), defaultHere: isAutoplaySite(host) },
   };
 }
 
@@ -159,6 +160,16 @@ export const API_HANDLERS: { [M in ApiMethod]: HandlerDef<M> } = {
       const request = ctx.services.permissions.pendingRequests().find((r) => r.requestId === a.requestId);
       if (!request || !ctx.window.tabs.some((t) => t.id === request.tabId)) throw new ValidationError('unknown permission request');
       ctx.services.permissions.respond(a.requestId, a.response);
+    },
+  },
+  'auth.respond': {
+    scopes: CHROME,
+    arg: v.object({ requestId: id, credentials: v.nullable(v.object({ username: v.string(256), password: v.string(1024) })) }),
+    run: (a, ctx) => {
+      // The prompt must belong to a tab of the calling window.
+      const request = ctx.services.auth.pendingRequests().find((r) => r.requestId === a.requestId);
+      if (!request || !ctx.window.tabs.some((t) => t.id === request.tabId)) throw new ValidationError('unknown authentication request');
+      ctx.services.auth.respond(a.requestId, a.credentials);
     },
   },
 

@@ -5,6 +5,7 @@ import { AppDatabase, BookmarkStore, DownloadStore, HistoryStore, KeyValueStore,
 import { createTextFetcher, type FetchText } from '@browser/filter-manager';
 import { BRANDING, isHttpUrl, type Settings } from '@browser/shared';
 import { AdblockService } from './adblock-service.js';
+import { AuthService } from './auth.js';
 import { installContentIpc } from './content-ipc.js';
 import { DownloadService } from './downloads.js';
 import { installApiIpc } from './ipc.js';
@@ -83,6 +84,7 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     const saved = services.settings.save(next);
     if (previous.appearance.theme !== saved.appearance.theme) services.windows.applyTheme();
     if (JSON.stringify(previous.adblock) !== JSON.stringify(saved.adblock)) services.adblock.onSettingsChanged();
+    if (previous.tabs.blockAutoplay !== saved.tabs.blockAutoplay) services.windows.onWebPreferencesChanged();
     if (previous.privacy.webrtcPolicy !== saved.privacy.webrtcPolicy) {
       const policy = saved.privacy.webrtcPolicy === 'default' ? 'default' : saved.privacy.webrtcPolicy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp';
       for (const window of services.windows.windows) for (const tab of window.tabs) if (tab.kind === 'web') tab.webContents?.setWebRTCIPHandlingPolicy(policy);
@@ -94,6 +96,7 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
   services.windows = new WindowManager(services);
   services.pipeline = new RequestPipeline(services, services.windows.pageContext);
   services.permissions = new PermissionService(services);
+  services.auth = new AuthService(services);
   services.downloads = new DownloadService(services);
   services.sessions = new WebSessions(services);
 
@@ -153,18 +156,47 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     if (services.windows.windows.length === 0) services.windows.createWindow({ isPrivate: false });
   });
   let cleanedUp = false;
-  app.on('before-quit', () => {
+  let wiping: 'no' | 'running' | 'done' = 'no';
+  app.on('before-quit', (event) => {
     if (cleanedUp) return;
+    // "Clear on exit": deleting cookies, cache and storage is asynchronous. Hold the exit until it
+    // is done (at most a few seconds) – otherwise the process would be gone before anything was deleted.
+    if (services.settings.get().privacy.clearDataOnExit && wiping !== 'done') {
+      event.preventDefault();
+      if (wiping === 'running') return;
+      wiping = 'running';
+      for (const window of [...services.windows.windows]) window.win.hide();
+      const timeout = new Promise<void>((resolve) => setTimeout(resolve, 8000));
+      void Promise.race([services.sessions.clearWebData({ cookies: true, cache: true, storage: true }).then(() => services.sessions.web.flushStorageData()), timeout])
+        .catch((error: unknown) => console.error('[shutdown] clearing data failed', error))
+        .finally(() => {
+          wiping = 'done';
+          app.quit();
+        });
+      return;
+    }
     cleanedUp = true;
+    // Order matters. This event comes first, then every window closes (and stores its bounds),
+    // then 'will-quit'. The session is saved here, while all windows still exist, and frozen –
+    // otherwise the windows closing one after another would overwrite it with fewer and fewer tabs.
     try {
+      services.downloads.shutdown();
       services.windows.markCleanExit();
+    } catch (error) {
+      console.error('[shutdown]', error);
+    }
+  });
+  app.on('will-quit', () => {
+    // All windows are gone: nothing writes to the database after this point.
+    try {
+      if (services.settings.get().privacy.clearDataOnExit) {
+        services.history.clearSince(0);
+        // The list of open tabs is history as well.
+        services.windows.forgetSession();
+      }
       services.windows.stop();
       services.adblock.stop();
       services.stats.flush();
-      if (services.settings.get().privacy.clearDataOnExit) {
-        services.history.clearSince(0);
-        void services.sessions.clearWebData({ cookies: true, cache: true, storage: true });
-      }
       services.db.close();
     } catch (error) {
       console.error('[shutdown]', error);

@@ -17,6 +17,14 @@ export function translate(dict: Dictionary, lang: Language, key: string, vars?: 
 
 /** Strings used by native menus and dialogs of the main process. UI strings live in @browser/ui. */
 export const MENU_STRINGS = {
+  // Tab titles of warning pages: say what happened, not just where.
+  'interstitial.title.dangerous': ['Warnung: gefährliche Seite – {host}', 'Warning: dangerous site – {host}'],
+  'interstitial.title.lookalike': ['Warnung: täuschend ähnliche Adresse – {host}', 'Warning: look-alike address – {host}'],
+  'interstitial.title.certificate': ['Unsichere Verbindung – {host}', 'Connection not secure – {host}'],
+  'interstitial.title.http': ['Keine sichere Verbindung möglich – {host}', 'No secure connection available – {host}'],
+  'interstitial.title.network': ['Seite nicht erreichbar – {host}', 'Site cannot be reached – {host}'],
+  'interstitial.title.crash': ['Seite abgestürzt – {host}', 'Page crashed – {host}'],
+  'interstitial.title.blocked-ad-redirect': ['Werbe-Weiterleitung blockiert – {host}', 'Ad redirect blocked – {host}'],
   'menu.newTab': ['Neuer Tab', 'New tab'],
   'menu.newWindow': ['Neues Fenster', 'New window'],
   'menu.newPrivateWindow': ['Neues privates Fenster', 'New private window'],

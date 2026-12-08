@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BOOKMARK_BAR_ID, type BookmarkNode, type DownloadEntry, type PermissionRequest, type Suggestion, type TabGroup, type WindowState } from '@browser/shared';
+import { BOOKMARK_BAR_ID, type BookmarkNode, type DownloadEntry, type AuthRequest, type PermissionRequest, type Suggestion, type TabGroup, type WindowState } from '@browser/shared';
 import { call, useEvent, useSettings } from '../api.js';
 import { Icon } from '../icons.js';
 import { LanguageProvider, useT } from '../i18n.js';
@@ -65,6 +65,38 @@ function PermissionBar({ request }: { request: PermissionRequest }) {
   );
 }
 
+/** HTTP authentication prompt. Drawn by the trusted toolbar; the page cannot imitate or read it. */
+function AuthBar({ request }: { request: AuthRequest }) {
+  const t = useT();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const respond = (credentials: { username: string; password: string } | null) => void call('auth.respond', { requestId: request.requestId, credentials });
+  return (
+    <form
+      className="bar permission auth"
+      role="alertdialog"
+      aria-label={t(request.isProxy ? 'auth.titleProxy' : 'auth.title', { host: request.host })}
+      onSubmit={(e) => {
+        e.preventDefault();
+        respond({ username, password });
+      }}
+      onKeyDown={(e) => e.key === 'Escape' && respond(null)}
+    >
+      <Icon name="info" size={14} />
+      <span className="grow selectable">
+        <strong>{t(request.isProxy ? 'auth.titleProxy' : 'auth.title', { host: request.host })}</strong>
+        {request.realm ? <span className="muted"> {t('auth.realm', { realm: request.realm })}</span> : null}
+        {!request.encrypted ? <span className="warn"> {t('auth.insecure')}</span> : null}
+        {request.retry ? <span className="warn"> {t('auth.retry')}</span> : null}
+      </span>
+      <input autoFocus className="input small" aria-label={t('auth.username')} placeholder={t('auth.username')} value={username} maxLength={256} autoComplete="off" spellCheck={false} onChange={(e) => setUsername(e.target.value)} />
+      <input className="input small" type="password" aria-label={t('auth.password')} placeholder={t('auth.password')} value={password} maxLength={1024} autoComplete="off" onChange={(e) => setPassword(e.target.value)} />
+      <button className="btn small primary" type="submit">{t('auth.signIn')}</button>
+      <button className="btn small" type="button" onClick={() => respond(null)}>{t('auth.cancel')}</button>
+    </form>
+  );
+}
+
 function BookmarksBar({ bookmarks }: { bookmarks: BookmarkNode[] }) {
   const t = useT();
   const items = bookmarks.filter((b) => b.parentId === BOOKMARK_BAR_ID).sort((a, b) => a.position - b.position);
@@ -97,6 +129,7 @@ function Chrome() {
   const [settings] = useSettings();
   const [downloads, setDownloads] = useState<DownloadEntry[]>([]);
   const [requests, setRequests] = useState<PermissionRequest[]>([]);
+  const [authRequests, setAuthRequests] = useState<AuthRequest[]>([]);
   const [bookmarks, setBookmarks] = useState<BookmarkNode[]>([]);
   const [bookmarkId, setBookmarkId] = useState<number | null>(null);
   const [overlay, setOverlay] = useState<Overlay>(null);
@@ -113,6 +146,7 @@ function Chrome() {
   useEvent('window-state', setState);
   useEvent('downloads-changed', setDownloads);
   useEvent('permission-request', setRequests);
+  useEvent('auth-request', setAuthRequests);
   useEvent('bookmarks-changed', loadBookmarks);
 
   const tab = state?.tabs.find((x) => x.id === state.activeTabId) ?? null;
@@ -156,6 +190,7 @@ function Chrome() {
 
   if (!state) return null;
   const request = requests.find((r) => r.tabId === tab?.id);
+  const authRequest = authRequests.find((r) => r.tabId === tab?.id);
   const blockedTotal = tab ? tab.blocked.ads + tab.blocked.trackers + tab.blocked.popups + tab.blocked.dangerous : 0;
   const activeDownloads = downloads.filter((d) => d.status === 'progressing' || d.status === 'paused' || d.status === 'awaiting-confirmation');
   const progress = (() => {
@@ -205,6 +240,7 @@ function Chrome() {
         </div>
         {settings?.appearance.showBookmarksBar && <BookmarksBar bookmarks={bookmarks} />}
         {findOpen && tab && <FindBar tabId={tab.id} onClose={() => setFindOpen(false)} />}
+        {authRequest && <AuthBar key={authRequest.requestId} request={authRequest} />}
         {request && <PermissionBar request={request} />}
       </div>
       {overlayOpen && (

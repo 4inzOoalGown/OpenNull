@@ -283,6 +283,11 @@ export class AdblockService {
   }
 
   private compile(request: CompileRequest): Promise<void> {
+    // Lists are enabled but not a single one could be obtained: an engine without rules would
+    // look like working protection. Stay "not ready" and say so instead.
+    if (request.lists.length > 0 && !request.lists.some((l) => this.store.hasList(l.id))) {
+      return Promise.reject(new Error('no filter list available (download failed and nothing is cached)'));
+    }
     if (this.options.inlineCompile) {
       return Promise.resolve().then(() => {
         compileEngines(this.store, request, engineFactory, this.library);

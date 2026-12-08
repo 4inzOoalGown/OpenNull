@@ -252,6 +252,26 @@ export interface SiteSettings {
   popups?: boolean;
   stripTrackingParams?: boolean;
   sponsorblock?: boolean;
+  /** Media with sound may start without a click on this site (only relevant while autoplay is blocked globally). */
+  autoplay?: boolean;
 }
-export const SITE_SETTING_KEYS = ['adblock', 'cosmetic', 'scriptlets', 'popups', 'stripTrackingParams', 'sponsorblock'] as const;
+export const SITE_SETTING_KEYS = ['adblock', 'cosmetic', 'scriptlets', 'popups', 'stripTrackingParams', 'sponsorblock', 'autoplay'] as const;
+
+/**
+ * Sites whose whole purpose is playing the media the user just opened. With
+ * "block autoplay" switched on they would otherwise sit paused until a click –
+ * other Chromium browsers start them as well (through an engagement score this
+ * browser does not have). Every site can be overridden in the shield menu.
+ */
+export const AUTOPLAY_SITES: readonly string[] = ['youtube.com', 'youtube-nocookie.com', 'vimeo.com', 'twitch.tv', 'dailymotion.com', 'netflix.com', 'spotify.com', 'soundcloud.com'];
+
+export function isAutoplaySite(host: string): boolean {
+  const h = host.toLowerCase();
+  return AUTOPLAY_SITES.some((site) => h === site || h.endsWith(`.${site}`));
+}
+
+/** Whether media may start by itself on `host` while autoplay is blocked globally. */
+export function siteAllowsAutoplay(host: string, site: SiteSettings): boolean {
+  return site.autoplay ?? isAutoplaySite(host);
+}
 export type SiteSettingKey = (typeof SITE_SETTING_KEYS)[number];

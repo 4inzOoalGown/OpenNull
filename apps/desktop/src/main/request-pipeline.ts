@@ -1,5 +1,5 @@
 import type { Session, OnBeforeRequestListenerDetails, CallbackResponse, OnHeadersReceivedListenerDetails, HeadersReceivedResponse, OnBeforeSendHeadersListenerDetails, BeforeSendResponse } from 'electron';
-import { hostnameOf, type FilterLogEntry, type InterstitialInfo, type StatCategory } from '@browser/shared';
+import { IPC_CONTENT_COLLAPSE, hostnameOf, type FilterLogEntry, type InterstitialInfo, type StatCategory } from '@browser/shared';
 import { isThirdParty, registrableDomain, stripTrackingParams } from '@browser/privacy-engine';
 import { detectLookalike, shouldUpgradeToHttps } from '@browser/security-engine';
 import type { Services } from './services.js';
@@ -26,10 +26,17 @@ const LOG_LIMIT = 1000;
  *   4. ad / tracker filter engine (block, redirect to neutral resource, $removeparam)
  */
 export class RequestPipeline {
-  /** Hosts the user chose to open over plain HTTP (until restart). */
-  readonly httpAllowedHosts = new Set<string>();
-  /** Hosts the user chose to open despite a warning (until restart). */
-  readonly bypassedHosts = new Set<string>();
+  /**
+   * Decisions the user made on warning pages, valid until restart: hosts opened over plain HTTP and
+   * hosts opened despite a warning. Private windows have their own set, dropped with the private session.
+   */
+  private readonly overrides = {
+    normal: { http: new Set<string>(), bypassed: new Set<string>() },
+    private: { http: new Set<string>(), bypassed: new Set<string>() },
+  };
+  /** Frames that have blocked images / frames to collapse, flushed in one message per frame. */
+  private readonly collapseQueue = new Map<Electron.WebFrameMain, string[]>();
+  private collapseTimer: NodeJS.Timeout | null = null;
   private readonly log: FilterLogEntry[] = [];
   private requestCount = 0;
   private requestWindowStart = Date.now();
@@ -74,6 +81,57 @@ export class RequestPipeline {
         callback({});
       }
     });
+  }
+
+  private overridesFor(isPrivate: boolean | undefined): { http: Set<string>; bypassed: Set<string> } {
+    return isPrivate ? this.overrides.private : this.overrides.normal;
+  }
+  allowHttp(host: string, isPrivate: boolean): void {
+    this.overridesFor(isPrivate).http.add(host);
+  }
+  clearOverrides(): void {
+    for (const kind of [this.overrides.normal, this.overrides.private]) {
+      kind.http.clear();
+      kind.bypassed.clear();
+    }
+  }
+  /** Last private window closed. */
+  clearPrivate(): void {
+    this.overrides.private.http.clear();
+    this.overrides.private.bypassed.clear();
+  }
+
+  /**
+   * A blocked image or frame leaves an empty box (or a "broken image" symbol) in the page.
+   * Tell the content script of the frame that holds the element, so it can take it out of the layout.
+   */
+  private queueCollapse(details: OnBeforeRequestListenerDetails): void {
+    const type = details.resourceType;
+    if (type !== 'image' && type !== 'subFrame' && type !== 'media' && type !== 'object') return;
+    let frame: Electron.WebFrameMain | null | undefined;
+    try {
+      // For a frame navigation the requesting frame is the new frame itself; the <iframe> element lives in its parent.
+      frame = type === 'subFrame' ? details.frame?.parent : details.frame;
+    } catch {
+      return;
+    }
+    if (!frame || details.url.length > 4096) return;
+    const list = this.collapseQueue.get(frame) ?? [];
+    if (list.length >= 200) return;
+    list.push(details.url);
+    this.collapseQueue.set(frame, list);
+    this.collapseTimer ??= setTimeout(() => {
+      this.collapseTimer = null;
+      const queue = [...this.collapseQueue];
+      this.collapseQueue.clear();
+      for (const [target, urls] of queue) {
+        try {
+          if (!target.isDestroyed()) target.send(IPC_CONTENT_COLLAPSE, urls);
+        } catch {
+          /* frame went away */
+        }
+      }
+    }, 40);
   }
 
   private record(ctx: PageContext | null, pageHost: string, category: StatCategory): void {
@@ -124,14 +182,15 @@ export class RequestPipeline {
     const type = details.resourceType;
     const engines = services.adblock.engines;
     const tabId = ctx?.tabId ?? -1;
+    const overrides = this.overridesFor(ctx?.isPrivate);
 
     // 1. Dangerous destinations.
-    if (settings.security.blockDangerousSites && !this.bypassedHosts.has(requestHost)) {
+    if (settings.security.blockDangerousSites && !overrides.bypassed.has(requestHost)) {
       if (services.adblock.isDangerous({ url, type, sourceUrl: pageUrl })) {
         this.record(ctx, pageHost, 'dangerous');
         this.addLog({ tabId, url, type, action: 'dangerous', category: 'dangerous', filter: 'malware/phishing list', pageHost });
         if (isMain && ctx) {
-          ctx.showInterstitial({ kind: 'dangerous', url, host: requestHost, detail: '', canProceed: true }, () => this.bypassedHosts.add(requestHost));
+          ctx.showInterstitial({ kind: 'dangerous', url, host: requestHost, detail: '', canProceed: true }, () => overrides.bypassed.add(requestHost));
         }
         return { cancel: true };
       }
@@ -139,7 +198,7 @@ export class RequestPipeline {
         const lookalike = detectLookalike(requestHost, registrableDomain(requestHost));
         if (lookalike) {
           this.record(ctx, pageHost, 'dangerous');
-          ctx.showInterstitial({ kind: 'lookalike', url, host: requestHost, detail: lookalike.legitimateDomain, canProceed: true }, () => this.bypassedHosts.add(requestHost));
+          ctx.showInterstitial({ kind: 'lookalike', url, host: requestHost, detail: lookalike.legitimateDomain, canProceed: true }, () => overrides.bypassed.add(requestHost));
           return { cancel: true };
         }
       }
@@ -150,7 +209,7 @@ export class RequestPipeline {
     if (isMain) {
       // 2. HTTPS-first.
       if (settings.security.httpsFirst) {
-        const upgraded = shouldUpgradeToHttps(url, this.httpAllowedHosts);
+        const upgraded = shouldUpgradeToHttps(url, overrides.http);
         if (upgraded) {
           ctx?.noteHttpsUpgrade(url);
           this.record(ctx, pageHost, 'httpsUpgrades');
@@ -181,15 +240,16 @@ export class RequestPipeline {
       case 'block': {
         if (isMain) {
           // Plain network filters must not block whole documents; only explicit $document rules do.
-          if (!result.explicitDocument() || this.bypassedHosts.has(requestHost)) return {};
+          if (!result.explicitDocument() || overrides.bypassed.has(requestHost)) return {};
           this.record(ctx, pageHost, 'ads');
           this.addLog({ tabId, url, type, action: 'block', category: 'ads', filter: result.describe(), pageHost });
-          ctx?.showInterstitial({ kind: 'blocked-ad-redirect', url, host: requestHost, detail: result.describe(), canProceed: true }, () => this.bypassedHosts.add(requestHost));
+          ctx?.showInterstitial({ kind: 'blocked-ad-redirect', url, host: requestHost, detail: result.describe(), canProceed: true }, () => overrides.bypassed.add(requestHost));
           return { cancel: true };
         }
         const category: StatCategory = engines.tracker.match({ url, type, sourceUrl: pageUrl }).action === 'block' ? 'trackers' : 'ads';
         this.record(ctx, pageHost, category);
         this.addLog({ tabId, url, type, action: 'block', category, filter: result.describe(), pageHost });
+        if (settings.adblock.cosmetic && site.cosmetic !== false) this.queueCollapse(details);
         return { cancel: true };
       }
       case 'redirect': {

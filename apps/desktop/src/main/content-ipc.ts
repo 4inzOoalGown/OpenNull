@@ -9,7 +9,13 @@ import type { Services } from './services.js';
 const INACTIVE: ContentInit = { active: false, styles: '', scripts: [], extended: [], observeDom: false, youtube: null };
 const YOUTUBE_HOST = /^(www\.|m\.)?youtube\.com$/;
 const MAX_FEATURES = 4000;
-const segmentCache = new Map<string, { time: number; segments: SponsorSegment[] }>();
+type SegmentCache = Map<string, { time: number; segments: SponsorSegment[] }>;
+const segmentCaches: { normal: SegmentCache; private: SegmentCache } = { normal: new Map(), private: new Map() };
+
+/** Last private window closed: forget which videos were looked up there. */
+export function clearPrivateContentState(): void {
+  segmentCaches.private.clear();
+}
 
 function cleanList(input: unknown): string[] {
   if (!Array.isArray(input)) return [];
@@ -83,6 +89,7 @@ export function installContentIpc(services: Services): void {
     if (!settings.sponsorblock.enabled || services.siteSettings.get(host).sponsorblock === false) return [];
     const categories = settings.sponsorblock.categories;
     if (categories.length === 0) return [];
+    const segmentCache = tab.window.isPrivate ? segmentCaches.private : segmentCaches.normal;
     const cacheKey = `${videoId}|${categories.join(',')}`;
     const cached = segmentCache.get(cacheKey);
     if (cached && Date.now() - cached.time < 10 * 60_000) return cached.segments;

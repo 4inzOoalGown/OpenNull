@@ -108,6 +108,21 @@ export interface PermissionRequest {
 }
 export type PermissionResponse = 'allow-once' | 'allow-always' | 'block-once' | 'block-always';
 
+/** A server (or proxy) asks for user name and password (HTTP authentication). */
+export interface AuthRequest {
+  requestId: number;
+  tabId: number;
+  /** Host (with port if unusual) as reported by the network stack. */
+  host: string;
+  /** Text supplied by the server – untrusted, shown as plain text. */
+  realm: string;
+  isProxy: boolean;
+  /** False when the credentials would travel unencrypted. */
+  encrypted: boolean;
+  /** The previous attempt was rejected. */
+  retry: boolean;
+}
+
 export interface BlockedPopup {
   url: string;
   time: number;
@@ -136,6 +151,8 @@ export interface SiteInfo {
   level: ProtectionLevel;
   adblockEnabledGlobally: boolean;
   filtersReady: boolean;
+  /** Autoplay of media with sound: blocked globally? allowed on this site (explicitly or because it is a media site)? */
+  autoplay: { blockedGlobally: boolean; allowedHere: boolean; defaultHere: boolean };
 }
 
 export type FilterListCategory = 'ads' | 'privacy' | 'security' | 'annoyances' | 'regional' | 'custom';
@@ -294,6 +311,7 @@ export interface BrowserApi {
   'site.setSetting': (arg: { host: string; key: SiteSettingKey; value: boolean | null; reloadTabId?: number }) => void;
   'site.openBlockedPopup': (arg: { tabId: number; index: number }) => void;
   'permissions.respond': (arg: { requestId: number; response: PermissionResponse }) => void;
+  'auth.respond': (arg: { requestId: number; credentials: { username: string; password: string } | null }) => void;
   // --- shared (chrome + internal pages)
   'settings.get': (arg: null) => Settings;
   'settings.patch': (arg: SettingsPatch) => Settings;
@@ -375,6 +393,7 @@ export interface BrowserEvents {
   'downloads-changed': DownloadEntry[];
   'adblock-status': AdblockStatus;
   'permission-request': PermissionRequest[];
+  'auth-request': AuthRequest[];
   'find-result': { tabId: number; matches: number; activeMatch: number };
   'ui-command': 'focus-address' | 'open-find' | 'close-overlays' | 'bookmark-current';
 }
@@ -392,6 +411,8 @@ export const IPC_CONTENT_INIT = 'content:init';
 export const IPC_CONTENT_DOM = 'content:dom';
 export const IPC_CONTENT_SPONSOR = 'content:sponsor-segments';
 export const IPC_CONTENT_EVENT = 'content:event';
+/** Main → content script: URLs of blocked images / frames whose elements should be collapsed. */
+export const IPC_CONTENT_COLLAPSE = 'content:collapse';
 
 /** Reply to the synchronous content-script bootstrap call. */
 export interface ContentInit {

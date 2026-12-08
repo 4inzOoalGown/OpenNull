@@ -16,7 +16,7 @@ import { AdblockService } from '../../apps/desktop/src/main/adblock-service.js';
 import type { BrowserWindowController } from '../../apps/desktop/src/main/browser-window.js';
 import { PATHS } from '../../apps/desktop/src/main/paths.js';
 import type { Services } from '../../apps/desktop/src/main/services.js';
-import type { Tab } from '../../apps/desktop/src/main/tab.js';
+import { faviconCaches, type Tab } from '../../apps/desktop/src/main/tab.js';
 import { startFixtures, type Fixtures } from './fixtures.js';
 
 interface Result {
@@ -381,7 +381,7 @@ async function runTests(): Promise<void> {
     // The warning page is destroyed by this very call, so its reply may never arrive.
     await js(tab, `void window.browser.invoke('interstitial.proceed', null)`).catch(() => undefined);
     await waitFor(() => tab.interstitial === null && fixtures.wasRequested('malware', '/'), 'override loads the page');
-    services.pipeline.bypassedHosts.clear();
+    services.pipeline.clearOverrides();
     // Site exceptions must not disable this protection.
     services.siteSettings.set('malware.localhost', { adblock: false });
     await navigate(tab, fixtures.url('malware', '/again'));
@@ -782,12 +782,222 @@ async function runTests(): Promise<void> {
     await sleep(200);
     writeFileSync(join(outDir, 'toolbar.png'), (await chrome.capturePage()).toPNG());
   });
+
+  await runRegressionTests(site);
+}
+
+/** One test per bug fixed in 0.2.0 (ids refer to docs/BUG_REPORT.md). */
+async function runRegressionTests(site: (path: string) => string): Promise<void> {
+  const pendingAuth = (tab: Tab) => services.auth.pendingRequests().filter((r) => r.tabId === tab.id);
+  const display = (tab: Tab, id: string) => js<string>(tab, `(() => { const e = document.getElementById('${id}'); return e ? getComputedStyle(e).display : 'missing'; })()`);
+
+  await test('BUG-002 back from a web page returns to the internal page it was opened from, forward goes back again', async () => {
+    const window = win();
+    const tab = window.createTab({});
+    await settle(tab);
+    equal([tab.kind, tab.url], ['internal', internalUrl('newtab')], 'starts on the new-tab page');
+    tab.navigateInput(site('/'));
+    await waitFor(() => tab.kind === 'web' && tab.webContents?.getURL() === site('/'), 'web page');
+    await settle(tab);
+    assert(tab.toState().canGoBack, 'back is possible on the first web page');
+    await js(tab, `document.getElementById('l').click()`);
+    await waitFor(() => tab.url.endsWith('/second.html'), 'link navigation');
+    await settle(tab);
+    tab.goBack();
+    await waitFor(() => tab.webContents?.getURL() === site('/'), 'back inside the web view');
+    await settle(tab);
+    tab.goBack();
+    await waitFor(() => tab.kind === 'internal' && tab.url === internalUrl('newtab') && !tab.loading, 'back to the new-tab page');
+    equal([tab.toState().canGoBack, tab.toState().canGoForward], [false, true], 'history state on the internal page');
+    // The toolbar reflects it.
+    await waitFor(() => window.chrome.webContents.executeJavaScript(`[...document.querySelectorAll('.toolbar .icon-btn')].slice(0, 2).map((b) => b.disabled)`).then((d: boolean[]) => d[0] === true && d[1] === false), 'toolbar buttons');
+    tab.goForward();
+    await waitFor(() => tab.kind === 'web' && tab.webContents?.getURL() === site('/'), 'forward to the web page');
+    await settle(tab);
+    equal(tab.toState().canGoBack, true, 'can go back again');
+    // A new navigation from the internal page discards the forward branch.
+    tab.goBack();
+    await waitFor(() => tab.kind === 'internal' && !tab.loading, 'internal again');
+    tab.navigateInput(site('/second.html'));
+    await waitFor(() => tab.kind === 'web' && !tab.loading && tab.title === 'Second', 'new branch');
+    equal(tab.toState().canGoForward, false, 'forward branch discarded');
+    closeExtraTabs();
+  });
+
+  await test('BUG-003 autoplay setting takes effect in tabs that are already open, history survives', async () => {
+    const window = win();
+    const autoplay = (tab: Tab) => waitFor(() => js<string>(tab, 'window.autoplayResult').then((r) => (r !== 'pending' ? r : null)), 'autoplay result');
+    const setBlock = (block: boolean) => services.updateSettings({ ...services.settings.get(), tabs: { ...services.settings.get().tabs, blockAutoplay: block } });
+    setBlock(true);
+    const tab = await openTab(site('/'));
+    await navigate(tab, site('/media.html'));
+    assert((await autoplay(tab)).startsWith('refused'), 'blocked while the setting is on');
+    const before = tab.webContents!.id;
+
+    setBlock(false); // tab is the active one → rebuilt immediately
+    await waitFor(() => tab.webContents !== null && tab.webContents.id !== before && !tab.loading, 'view rebuilt');
+    await settle(tab);
+    equal(await autoplay(tab), 'played', 'allowed after switching the setting off, without opening a new tab');
+    equal(tab.url, site('/media.html'), 'same page');
+    assert(tab.toState().canGoBack, 'history kept');
+    tab.goBack();
+    await waitFor(() => tab.webContents?.getURL() === site('/'), 'back works on the rebuilt view');
+    tab.goForward();
+    await waitFor(() => tab.webContents?.getURL() === site('/media.html'), 'forward works');
+    await settle(tab);
+
+    // A background tab keeps running untouched and is rebuilt when it is shown again.
+    await waitFor(() => !tab.mediaPlaying, 'test sound finished');
+    const other = await openTab(site('/second.html'));
+    const background = tab.webContents!.id;
+    setBlock(true);
+    await sleep(300);
+    equal(tab.webContents!.id, background, 'background tab not touched');
+    window.activateTab(tab);
+    await waitFor(() => tab.webContents !== null && tab.webContents.id !== background && !tab.loading, 'rebuilt on activation');
+    await settle(tab);
+    assert((await autoplay(tab)).startsWith('refused'), 'blocked again');
+    assert(other.webContents !== null, 'other tab still alive');
+    closeExtraTabs();
+  });
+
+  await test('BUG-004 a page icon is downloaded once, however many pages and events use it', async () => {
+    fixtures.hits.length = 0;
+    const tab = await openTab(site('/icon.html'));
+    await waitFor(() => tab.favicon !== null, 'icon shown');
+    assert(tab.favicon!.startsWith('data:image/png;base64,'), 'icon is passed to the toolbar as data, not as a URL');
+    await navigate(tab, site('/icon2.html'));
+    equal(tab.favicon?.startsWith('data:image/png'), true, 'icon is still shown on the next page of the same site (Chromium does not announce an unchanged icon again)');
+    await navigate(tab, fixtures.url('adnet', '/landing.html'));
+    equal(tab.favicon, null, 'icon is dropped when the tab moves to another site');
+    await navigate(tab, site('/icon2.html'));
+    await waitFor(() => tab.favicon !== null, 'icon comes back from the cache');
+    const second = await openTab(site('/icon.html'));
+    await waitFor(() => second.favicon !== null, 'icon shown in second tab');
+    equal(fixtures.hits.filter((h) => h === 'site/icon.png').length, 1, 'requests for the icon');
+    closeExtraTabs();
+  });
+
+  await test('BUG-006 warning pages have a title that says what happened', async () => {
+    services.pipeline.clearOverrides();
+    const dangerous = win().createTab({ url: fixtures.url('malware', '/') });
+    await waitFor(() => dangerous.interstitial !== null, 'dangerous warning');
+    assert(/Warnung|Warning/.test(dangerous.title) && dangerous.title.includes('malware.localhost'), `dangerous: ${dangerous.title}`);
+    const unreachable = win().createTab({ url: 'http://127.0.0.1:9/' });
+    await waitFor(() => unreachable.interstitial !== null, 'network error page');
+    assert(/nicht erreichbar|cannot be reached/.test(unreachable.title), `network: ${unreachable.title}`);
+    const lookalike = win().createTab({ url: 'https://paypa1.com/' });
+    await waitFor(() => lookalike.interstitial !== null, 'look-alike warning');
+    assert(/ähnliche|look-alike/.test(lookalike.title), `look-alike: ${lookalike.title}`);
+    // The toolbar shows the same text.
+    await waitFor(() => win().chrome.webContents.executeJavaScript(`[...document.querySelectorAll('.tab')].map((t) => t.textContent).join('|')`).then((text: string) => /ähnliche|look-alike/.test(text)), 'tab strip shows the title');
+    closeExtraTabs();
+  });
+
+  await test('BUG-007 HTTP authentication: prompt in the toolbar, retry, success, cancel; embedded content cannot prompt', async () => {
+    const window = win();
+    const chrome = window.chrome.webContents;
+    const tab = window.createTab({ url: site('/auth') });
+    const first = await waitFor(() => pendingAuth(tab)[0], 'authentication request');
+    equal([first.host, first.realm, first.isProxy, first.encrypted, first.retry], [`site.localhost:${fixtures.port}`, 'Test realm', false, false, false], 'request details');
+    await waitFor(() => chrome.executeJavaScript(`!!document.querySelector('.bar.auth input[type=password]')`) as Promise<boolean>, 'prompt rendered by the toolbar');
+    assert(((await chrome.executeJavaScript(`document.querySelector('.bar.auth').textContent`)) as string).includes(`site.localhost:${fixtures.port}`), 'prompt names the host');
+    // A web page cannot answer the prompt, and a toolbar cannot answer with malformed data.
+    const page = await openTab(site('/'));
+    equal(await js<string>(page, `typeof window.browser`), 'undefined', 'no bridge in web pages');
+    const bad = await chrome.executeJavaScript(`window.browser.invoke('auth.respond', { requestId: ${first.requestId}, credentials: { username: 5 } }).then(() => 'accepted', (e) => String(e.message))`);
+    assert(String(bad).includes('invalid argument'), `malformed response rejected (${bad})`);
+    window.activateTab(tab);
+
+    services.auth.respond(first.requestId, { username: 'tester', password: 'wrong' });
+    const retry = await waitFor(() => pendingAuth(tab).find((r) => r.requestId !== first.requestId), 'second request after wrong password');
+    equal(retry.retry, true, 'marked as retry');
+    await chrome.executeJavaScript(`window.browser.invoke('auth.respond', { requestId: ${retry.requestId}, credentials: { username: 'tester', password: 's3cret' } })`);
+    await waitFor(() => !tab.loading && tab.title === 'Signed in', 'page behind the login');
+    equal(await js<string>(tab, `document.getElementById('ok').textContent`), 'AUTH OK', 'content');
+    equal(pendingAuth(tab).length, 0, 'no open request');
+
+    const privateWindow = services.windows.createWindow({ isPrivate: true, urls: [site('/auth')] });
+    const ptab = privateWindow.tabs[0]!;
+    const asked = await waitFor(() => pendingAuth(ptab)[0], 'private window does not reuse the credentials of the normal session');
+    services.auth.respond(asked.requestId, null);
+    await waitFor(() => !ptab.loading && ptab.title === 'Unauthorized', 'cancel shows the server\'s 401 page');
+    // Closing a tab with an open prompt removes the prompt.
+    const closing = privateWindow.createTab({ url: site('/auth') });
+    await waitFor(() => pendingAuth(closing)[0], 'prompt of the tab that will be closed');
+    privateWindow.closeTab(closing);
+    equal(services.auth.pendingRequests().some((r) => r.tabId === closing.id), false, 'prompt gone with the tab');
+    privateWindow.win.close();
+    await waitFor(() => !services.sessions.hasPrivateSession(), 'private session released');
+
+    const embedding = await openTab(site('/embeds-auth.html'));
+    await sleep(500);
+    equal(pendingAuth(embedding).length, 0, 'an image from another site cannot open a password prompt');
+    assert(fixtures.wasRequested('authimg', '/pic.png'), 'the image request itself was made');
+    closeExtraTabs();
+  });
+
+  await test('BUG-008 blocked images and frames leave no empty box behind', async () => {
+    const tab = await openTab(site('/collapse.html'));
+    await waitFor(() => display(tab, 'lateimg').then((d) => d === 'none'), 'late image collapsed');
+    equal([await display(tab, 'adframe'), await display(tab, 'adimg')], ['none', 'none'], 'blocked frame and image are out of the layout');
+    assert((await display(tab, 'okimg')) !== 'none' && (await display(tab, 'okframe')) !== 'none', 'allowed image and frame untouched');
+    assert(!fixtures.wasRequested('adnet', '/banner.png'), 'blocked image was not requested');
+    // With cosmetic filtering switched off for the site the page is left as it is.
+    services.siteSettings.set('site.localhost', { cosmetic: false });
+    tab.reload();
+    await settle(tab);
+    await sleep(500);
+    assert((await display(tab, 'adimg')) !== 'none', 'no collapsing without cosmetic filtering');
+    services.siteSettings.remove('site.localhost');
+    closeExtraTabs();
+  });
+
+  await test('BUG-009 private windows leave no traces in memory after they are closed', async () => {
+    const privateWindow = services.windows.createWindow({ isPrivate: true, urls: [site('/icon.html')] });
+    const ptab = privateWindow.tabs[0]!;
+    await settle(ptab);
+    await waitFor(() => ptab.favicon !== null, 'icon in private window');
+    assert(faviconCaches.private.size > 0, 'private icon cache in use');
+    const normalBefore = faviconCaches.normal.size;
+    // A warning that was overridden in the private window …
+    const warned = privateWindow.createTab({ url: fixtures.url('malware', '/private') });
+    await waitFor(() => warned.interstitial !== null, 'warning in private window');
+    warned.interstitialProceed();
+    await waitFor(() => warned.interstitial === null && !warned.loading && warned.webContents?.getURL().includes('/private'), 'override in private window');
+    privateWindow.win.close();
+    await waitFor(() => !services.sessions.hasPrivateSession(), 'private session released');
+    equal(faviconCaches.private.size, 0, 'private icon cache emptied');
+    equal(faviconCaches.normal.size, normalBefore, 'normal cache untouched');
+    // … is not valid in a normal window, and not in the next private session either.
+    const normal = win().createTab({ url: fixtures.url('malware', '/normal') });
+    await waitFor(() => normal.interstitial !== null, 'normal window still warns');
+    const again = services.windows.createWindow({ isPrivate: true, urls: [fixtures.url('malware', '/again')] });
+    await waitFor(() => again.tabs[0]!.interstitial !== null, 'new private session warns again');
+    again.win.close();
+    await waitFor(() => !services.sessions.hasPrivateSession(), 'second private session released');
+    closeExtraTabs();
+  });
+
+  await test('BUG-010 background tabs are hidden for the page, the visible tab is not', async () => {
+    const first = await openTab(site('/'));
+    const second = await openTab(site('/second.html'));
+    await sleep(300);
+    equal(await js<string>(second, 'document.visibilityState'), 'visible', 'active tab');
+    equal(await js<string>(first, 'document.visibilityState'), 'hidden', 'background tab');
+    win().activateTab(first);
+    await waitFor(() => js<string>(first, 'document.visibilityState').then((v) => v === 'visible'), 'tab becomes visible when activated');
+    equal(await js<string>(second, 'document.visibilityState'), 'hidden', 'previous tab is hidden now');
+    const background = win().createTab({ url: site('/long.html'), background: true });
+    await settle(background);
+    equal(await js<string>(background, 'document.visibilityState'), 'hidden', 'tab opened in the background');
+    closeExtraTabs();
+  });
 }
 
 // ------------------------------------------------------------------------------------------------
 
 async function main(): Promise<void> {
-  rmSync(outDir, { recursive: true, force: true });
   mkdirSync(outDir, { recursive: true });
   mkdirSync(downloadDir, { recursive: true });
   fixtures = await startFixtures(profileDir);
@@ -824,7 +1034,7 @@ async function main(): Promise<void> {
   const failed = results.filter((r) => r.status === 'fail');
   const skipped = results.filter((r) => r.status === 'skip');
   console.log(`\n${results.length - failed.length - skipped.length} passed, ${failed.length} failed, ${skipped.length} skipped`);
-  writeFileSync(join(outDir, 'results.json'), JSON.stringify({ electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, results }, null, 2));
+  writeFileSync(join(outDir, only ? 'results-filtered.json' : 'results-runner.json'), JSON.stringify({ electron: process.versions.electron, chrome: process.versions.chrome, platform: process.platform, results }, null, 2));
   await fixtures.close();
   app.exit(failed.length > 0 ? 1 : 0);
 }

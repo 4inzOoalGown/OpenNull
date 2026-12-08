@@ -261,6 +261,7 @@ export class BrowserWindowController {
     this.activeTab = tab;
     tab.lastActiveAt = Date.now();
     tab.ensureLoaded();
+    tab.refreshStalePreferences();
     this.syncViews();
     if (tab.url && tab.url !== internalUrl('newtab')) tab.webContents?.focus();
     else this.focusAddressBar();

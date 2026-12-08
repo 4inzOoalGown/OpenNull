@@ -1,0 +1,389 @@
+// Shared code of the cross-browser measurements (scripts/compare/*.mjs).
+//
+// Every browser is started as a normal, visible desktop application with a fresh
+// temporary profile and is driven from outside through its debugging protocol:
+//   - Chromium browsers (this browser's development build, Edge, Brave): Chrome DevTools Protocol
+//   - Firefox: WebDriver BiDi
+// The same page scripts run in all of them, so the numbers are comparable.
+import { execFileSync, spawn } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, copyFileSync, cpSync } from 'node:fs';
+import { createServer } from 'node:net';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+
+/**
+ * Path of the Electron binary to run development builds with.
+ *
+ * On Windows machines with NVIDIA capture software the GPU process of a program whose
+ * executable path is very long (observed: 221 characters and more) exits with a stack-buffer
+ * error as soon as audio starts (docs/BUG_REPORT.md, ENV-001). A checkout deep inside a user
+ * profile hits that limit, an installed browser does not. To test and measure what users get,
+ * the binary is run from a copy in a short path when the original path is long.
+ */
+export function electronBinary() {
+  const require = createRequire(import.meta.url);
+  const original = require('electron');
+  if (process.platform !== 'win32' || original.length < 150) return original;
+  const target = join(tmpdir(), `on-electron-${require('electron/package.json').version}`);
+  const exe = join(target, 'electron.exe');
+  if (!existsSync(exe)) cpSync(dirname(original), target, { recursive: true });
+  return exe;
+}
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export async function waitFor(probe, label, timeout = 30_000, step = 100) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    let value = null;
+    try {
+      value = await probe();
+    } catch {
+      /* page not ready */
+    }
+    if (value) return value;
+    if (Date.now() > deadline) throw new Error(`timeout waiting for ${label}`);
+    await sleep(step);
+  }
+}
+
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const { port } = server.address();
+      server.close(() => resolve(port));
+    });
+  });
+}
+
+function powershell(script) {
+  return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { encoding: 'utf8', windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
+}
+
+/** All processes of one browser instance, found through the profile directory on their command line. */
+export function processStats(profileDir) {
+  const needle = profileDir.replace(/'/g, "''");
+  const out = powershell(
+    `$n=[regex]::Escape('${needle}'); Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match $n } | ForEach-Object { $p = Get-Process -Id $_.ProcessId -ErrorAction SilentlyContinue; if ($p) { '{0}|{1}|{2}|{3}|{4}' -f $_.ProcessId, ($_.KernelModeTime + $_.UserModeTime), $p.PrivateMemorySize64, $p.WorkingSet64, (($_.CommandLine -replace '.*--type=([a-z-]+).*','$1') -replace '^".*','browser') } }`,
+  );
+  const processes = out.split(/\r?\n/).filter(Boolean).map((line) => {
+    const [pid, cpu100ns, privateBytes, workingSet, type] = line.split('|');
+    return { pid: Number(pid), cpuMs: Number(cpu100ns) / 10_000, privateMB: Number(privateBytes) / 1048576, workingSetMB: Number(workingSet) / 1048576, type: /^[a-z-]+$/.test(type) ? type : 'browser' };
+  });
+  return {
+    processes,
+    count: processes.length,
+    cpuMs: processes.reduce((a, p) => a + p.cpuMs, 0),
+    privateMB: Math.round(processes.reduce((a, p) => a + p.privateMB, 0)),
+    workingSetMB: Math.round(processes.reduce((a, p) => a + p.workingSetMB, 0)),
+  };
+}
+
+/** GPU load of the given processes right now (Windows performance counters), in percent of one engine. */
+export function gpuUtilisation(pids) {
+  if (pids.length === 0) return null;
+  try {
+    const filter = pids.map((p) => `pid_${p}_`).join('|');
+    const out = powershell(
+      `$s=(Get-Counter '\\GPU Engine(*)\\Utilization Percentage' -ErrorAction SilentlyContinue).CounterSamples | Where-Object { $_.InstanceName -match '${filter}' }; ` +
+        `$d=($s | Where-Object { $_.InstanceName -match 'engtype_3D' } | Measure-Object CookedValue -Sum).Sum; $v=($s | Where-Object { $_.InstanceName -match 'engtype_Video' } | Measure-Object CookedValue -Sum).Sum; '{0:F1}|{1:F1}' -f $d, $v`,
+    ).trim();
+    const [gpu3d, video] = out.replace(/,/g, '.').split('|').map(Number);
+    return { gpu3dPercent: gpu3d, videoDecodePercent: video };
+  } catch {
+    return null;
+  }
+}
+
+/** Puts the browser's windows above all others without taking the keyboard focus, so the pages count as visible. */
+export function keepOnTop(pids, on = true) {
+  if (pids.length === 0) return;
+  try {
+    powershell(
+      `Add-Type @'\nusing System;using System.Runtime.InteropServices;\npublic class OnTop { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); }\n'@; ` +
+        `foreach ($id in ${pids.join(',')}) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) { [void][OnTop]::SetWindowPos($p.MainWindowHandle, [IntPtr](${on ? -1 : -2}), 0, 0, 0, 0, 0x0013) } }`,
+    );
+  } catch {
+    /* measurement continues; visibility is checked from inside the page */
+  }
+}
+
+export function killProfile(profileDir) {
+  try {
+    const needle = profileDir.replace(/'/g, "''");
+    powershell(`$n=[regex]::Escape('${needle}'); Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match $n } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }`);
+  } catch {
+    /* already gone */
+  }
+}
+
+// --------------------------------------------------------------------------------------------- protocols
+
+class Connection {
+  constructor(url) {
+    this.url = url;
+    this.nextId = 1;
+    this.pending = new Map();
+    this.listeners = [];
+  }
+  open() {
+    return new Promise((resolve, reject) => {
+      this.socket = new WebSocket(this.url);
+      this.socket.addEventListener('open', () => resolve(this));
+      this.socket.addEventListener('error', () => reject(new Error(`cannot connect to ${this.url}`)));
+      this.socket.addEventListener('message', (event) => {
+        const message = JSON.parse(event.data);
+        if (message.id !== undefined && this.pending.has(message.id)) {
+          const { resolve: done, reject: fail } = this.pending.get(message.id);
+          this.pending.delete(message.id);
+          if (message.error) fail(new Error(typeof message.error === 'string' ? `${message.error}: ${message.message}` : message.error.message));
+          else done(message.result);
+        } else {
+          for (const listener of this.listeners) listener(message);
+        }
+      });
+      this.socket.addEventListener('close', () => {
+        for (const { reject: fail } of this.pending.values()) fail(new Error('connection closed'));
+        this.pending.clear();
+      });
+    });
+  }
+  send(method, params = {}, extra = {}) {
+    const id = this.nextId++;
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      this.socket.send(JSON.stringify({ id, method, params, ...extra }));
+    });
+  }
+  close() {
+    try {
+      this.socket.close();
+    } catch {
+      /* ignore */
+    }
+  }
+}
+
+/** One page of a Chromium browser. */
+class CdpPage {
+  constructor(connection, sessionId) {
+    this.connection = connection;
+    this.sessionId = sessionId;
+  }
+  send(method, params) {
+    return this.connection.send(method, params, { sessionId: this.sessionId });
+  }
+  async evaluate(expression) {
+    const result = await this.send('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true, userGesture: false });
+    if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text);
+    return result.result.value;
+  }
+  async addStartupScript(source) {
+    await this.send('Page.enable');
+    await this.send('Page.addScriptToEvaluateOnNewDocument', { source });
+  }
+  async navigate(url) {
+    await this.send('Page.navigate', { url });
+  }
+  /** A real (trusted) key press, as if typed by the user. */
+  async pressKey(key, code, keyCode) {
+    await this.send('Input.dispatchKeyEvent', { type: 'keyDown', key, code, windowsVirtualKeyCode: keyCode });
+    await this.send('Input.dispatchKeyEvent', { type: 'keyUp', key, code, windowsVirtualKeyCode: keyCode });
+  }
+  async click(x, y) {
+    await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+    await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  }
+}
+
+/** One tab of Firefox. */
+class BidiPage {
+  constructor(connection, context) {
+    this.connection = connection;
+    this.context = context;
+  }
+  async evaluate(expression) {
+    // Results travel as JSON text so both protocols return plain values.
+    const result = await this.connection.send('script.evaluate', { expression: `(async () => JSON.stringify(await (${expression})))()`, target: { context: this.context }, awaitPromise: true, resultOwnership: 'none' });
+    if (result.type === 'exception') throw new Error(result.exceptionDetails?.text ?? 'script error');
+    const value = result.result?.value;
+    return value === undefined || value === 'undefined' ? undefined : JSON.parse(value);
+  }
+  async addStartupScript(source) {
+    await this.connection.send('script.addPreloadScript', { functionDeclaration: `() => { ${source} }`, contexts: [this.context] });
+  }
+  async navigate(url) {
+    await this.connection.send('browsingContext.navigate', { context: this.context, url, wait: 'none' });
+  }
+  async pressKey(key) {
+    const value = key.length === 1 ? key : { ArrowDown: '', Escape: '', Enter: '' }[key] ?? key;
+    await this.connection.send('input.performActions', { context: this.context, actions: [{ type: 'key', id: 'kbd', actions: [{ type: 'keyDown', value }, { type: 'keyUp', value }] }] });
+  }
+  async click(x, y) {
+    await this.connection.send('input.performActions', {
+      context: this.context,
+      actions: [{ type: 'pointer', id: 'mouse', parameters: { pointerType: 'mouse' }, actions: [{ type: 'pointerMove', x: Math.round(x), y: Math.round(y) }, { type: 'pointerDown', button: 0 }, { type: 'pointerUp', button: 0 }] }],
+    });
+  }
+}
+
+// --------------------------------------------------------------------------------------------- browsers
+
+const EDGE = `${process.env['ProgramFiles(x86)']}\\Microsoft\\Edge\\Application\\msedge.exe`;
+
+/**
+ * Known browsers. `dir` is where the portable copies were unpacked (scripts/compare/README.md).
+ *  kind "cdp" / "bidi" selects the protocol; `label` goes into the reports.
+ */
+export function browserCatalog(portableDir) {
+  const electron = electronBinary();
+  return {
+    opennull: { label: 'OpenNull (development build of this source tree)', kind: 'cdp', exe: electron, appArgs: [join(root, 'apps', 'desktop')], opennull: true },
+    edge: { label: 'Microsoft Edge', kind: 'cdp', exe: EDGE },
+    brave: { label: 'Brave', kind: 'cdp', exe: join(portableDir, 'brave', 'brave.exe') },
+    firefox: { label: 'Firefox + uBlock Origin', kind: 'bidi', exe: join(portableDir, 'firefox', 'core', 'firefox.exe'), extension: join(portableDir, 'dl', 'ublock.xpi') },
+  };
+}
+
+const FIREFOX_PREFS = {
+  'browser.shell.checkDefaultBrowser': false,
+  'browser.aboutwelcome.enabled': false,
+  'browser.startup.homepage_override.mstone': 'ignore',
+  'datareporting.policy.dataSubmissionEnabled': false,
+  'datareporting.healthreport.uploadEnabled': false,
+  'toolkit.telemetry.reportingpolicy.firstRun': false,
+  'app.update.enabled': false,
+  'app.update.auto': false,
+  'browser.tabs.warnOnClose': false,
+  'browser.sessionstore.resume_from_crash': false,
+  // Same condition as the Chromium browsers: media may start without a click.
+  'media.autoplay.default': 0,
+  'media.autoplay.blocking_policy': 0,
+  'remote.active-protocols': 1,
+  // Profile-installed, signed add-on is enabled without a prompt.
+  'extensions.autoDisableScopes': 0,
+  'extensions.enabledScopes': 15,
+};
+
+/**
+ * Starts a browser with a fresh profile and returns a handle:
+ *   page       the single tab that is driven
+ *   profileDir where its processes can be found
+ *   stats(), close()
+ * `options.url` is opened at start; `options.env` and `options.args` are added to the launch.
+ */
+export async function launch(spec, options = {}) {
+  if (!existsSync(spec.exe)) throw new Error(`${spec.label}: executable not found at ${spec.exe}`);
+  const profileDir = options.profileDir ?? mkdtempSync(join(tmpdir(), 'cmp-'));
+  const port = await freePort();
+  const size = options.size ?? [1600, 1000];
+  let child;
+  let page;
+  let connection;
+
+  if (spec.kind === 'cdp') {
+    const args = [
+      ...(spec.appArgs ?? []),
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${profileDir}`,
+      '--no-first-run', '--no-default-browser-check', '--mute-audio',
+      `--window-size=${size[0]},${size[1]}`, '--window-position=40,40',
+      ...(spec.opennull ? ['--no-session-restore'] : ['--autoplay-policy=no-user-gesture-required', '--disable-session-crashed-bubble', '--hide-crash-restore-bubble']),
+      ...(options.args ?? []),
+      ...(spec.opennull ? ['--', options.url ?? 'https://example.com/'] : [options.url ?? 'https://example.com/']),
+    ];
+    child = spawn(spec.exe, args, { stdio: 'ignore', env: { ...process.env, ...(options.env ?? {}) }, detached: false });
+    const version = await waitFor(() => fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json()), `${spec.label} debugging port`, 40_000, 200);
+    connection = await new Connection(version.webSocketDebuggerUrl).open();
+    const wanted = new URL(options.url ?? 'https://example.com/').hostname;
+    const target = await waitFor(async () => {
+      const { targetInfos } = await connection.send('Target.getTargets');
+      return targetInfos.find((t) => t.type === 'page' && /^https?:/.test(t.url) && (new URL(t.url).hostname.endsWith(wanted.replace(/^www\./, '')) || t.url.includes('consent.')));
+    }, `${spec.label} page target`, 40_000, 200);
+    const { sessionId } = await connection.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+    page = new CdpPage(connection, sessionId);
+    await page.send('Runtime.enable');
+    page.browserVersion = version.Browser;
+  } else {
+    mkdirSync(join(profileDir, 'extensions'), { recursive: true });
+    if (spec.extension && options.withExtension !== false) copyFileSync(spec.extension, join(profileDir, 'extensions', 'uBlock0@raymondhill.net.xpi'));
+    writeFileSync(join(profileDir, 'user.js'), Object.entries(FIREFOX_PREFS).map(([k, v]) => `user_pref(${JSON.stringify(k)}, ${JSON.stringify(v)});`).join('\n'));
+    child = spawn(spec.exe, ['-profile', profileDir, '-no-remote', '-new-instance', `--remote-debugging-port=${port}`, '-width', String(size[0]), '-height', String(size[1]), ...(options.args ?? []), options.url ?? 'https://example.com/'], { stdio: 'ignore' });
+    connection = await waitFor(() => new Connection(`ws://127.0.0.1:${port}/session`).open(), `${spec.label} BiDi port`, 60_000, 300);
+    const session = await connection.send('session.new', { capabilities: {} });
+    const tree = await waitFor(async () => {
+      const { contexts } = await connection.send('browsingContext.getTree', {});
+      return contexts.length ? contexts : null;
+    }, 'firefox tab', 30_000);
+    page = new BidiPage(connection, tree[0].context);
+    page.browserVersion = `Firefox/${session.capabilities?.browserVersion ?? '?'}`;
+  }
+
+  const handle = {
+    spec,
+    page,
+    profileDir,
+    version: page.browserVersion,
+    stats: () => processStats(profileDir),
+    onTop: (on = true) => keepOnTop(processStats(profileDir).processes.map((p) => p.pid), on),
+    async close() {
+      connection?.close();
+      try {
+        child.kill();
+      } catch {
+        /* ignore */
+      }
+      killProfile(profileDir);
+      await sleep(1200);
+      if (!options.profileDir) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    },
+  };
+  return handle;
+}
+
+/** Answers a consent wall (YouTube / Google) with "reject all", if one is shown. Returns true if it clicked. */
+export async function rejectConsent(page) {
+  const clicked = await page
+    .evaluate(`(() => { if (!/consent\\./.test(location.hostname)) return false; const b = [...document.querySelectorAll('button, input[type=submit]')].find((x) => /alle ablehnen|ablehnen|reject all|reject|tout refuser/i.test(x.innerText || x.value || x.getAttribute('aria-label') || '')); if (b) b.click(); return !!b; })()`)
+    .catch(() => false);
+  if (clicked) await sleep(4000);
+  return clicked;
+}
+
+export function median(values) {
+  const sorted = values.filter((v) => typeof v === 'number' && Number.isFinite(v)).sort((a, b) => a - b);
+  return sorted.length ? sorted[Math.floor((sorted.length - 1) / 2)] : null;
+}
+
+export function machineInfo() {
+  try {
+    return powershell(`'{0}; {1}; {2} GB RAM; {3}; {4} Hz' -f (Get-CimInstance Win32_Processor).Name.Trim(), ((Get-CimInstance Win32_VideoController | Where-Object CurrentRefreshRate).Name -join ' + '), [math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB), (Get-CimInstance Win32_OperatingSystem).Caption, ((Get-CimInstance Win32_VideoController | Where-Object CurrentRefreshRate).CurrentRefreshRate -join '/')`).trim();
+  } catch {
+    return 'unknown';
+  }
+}
+
+/**
+ * The measurements need pages that are really shown. While the display sleeps, Windows reports every
+ * window as hidden. This wakes the display (a one-pixel mouse movement, immediately undone) and keeps
+ * it on until the returned function is called. No power setting is changed permanently.
+ */
+export function keepDisplayAwake() {
+  const script =
+    `Add-Type @'\nusing System;using System.Runtime.InteropServices;\npublic class Awake { [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, uint d, UIntPtr e); }\n'@; ` +
+    `[Awake]::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero); [Awake]::mouse_event(1, -1, 0, 0, [UIntPtr]::Zero); ` +
+    `while ($true) { [void][Awake]::SetThreadExecutionState(2147483651); Start-Sleep -Seconds 20 }`;
+  const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { stdio: 'ignore', windowsHide: true });
+  return () => {
+    try {
+      child.kill();
+    } catch {
+      /* ignore */
+    }
+  };
+}
