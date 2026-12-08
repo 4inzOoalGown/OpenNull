@@ -3,6 +3,9 @@ import type { PermissionDecision, PermissionName, PermissionRequest, PermissionR
 import { ALWAYS_DENIED, AUTO_GRANTED, isPermissionCapableOrigin, mapElectronPermission } from '@browser/security-engine';
 import type { Services } from './services.js';
 
+/** Same span Chromium uses for a "transient user activation". */
+const RECENT_INPUT_MS = 5000;
+
 interface Pending {
   request: PermissionRequest;
   webContentsId: number;
@@ -51,6 +54,17 @@ export class PermissionService {
     session.setDevicePermissionHandler(() => false);
   }
 
+  /**
+   * Full screen, pointer lock and clipboard writes need no prompt, but they do need the user:
+   * real mouse or keyboard input in that tab within the last seconds. Chromium's own "user
+   * activation" is not enough here, because this browser hands it to pages that are allowed to
+   * autoplay media (see the content script) – that must not let a page take over the screen.
+   */
+  private hadRecentInput(webContentsId: number): boolean {
+    const tab = this.services.windows.tabByWebContentsId(webContentsId);
+    return tab !== null && tab.msSinceUserInput() <= RECENT_INPUT_MS;
+  }
+
   private decisionKey(origin: string, permission: PermissionName): string {
     return `${origin}\n${permission}`;
   }
@@ -62,7 +76,7 @@ export class PermissionService {
 
   private isGranted(webContentsId: number, origin: string, permission: PermissionName, isPrivate: boolean): boolean {
     if (ALWAYS_DENIED.has(permission)) return false;
-    if (AUTO_GRANTED.has(permission)) return true;
+    if (AUTO_GRANTED.has(permission)) return this.hadRecentInput(webContentsId);
     if (!isPermissionCapableOrigin(origin)) return false;
     const stored = this.storedDecision(origin, permission, isPrivate);
     if (stored) return stored === 'allow';
@@ -73,7 +87,7 @@ export class PermissionService {
     const names = mapElectronPermission(electronPermission, mediaTypes);
     if (names.length === 0) return false;
     if (names.some((n) => ALWAYS_DENIED.has(n))) return false;
-    if (names.every((n) => AUTO_GRANTED.has(n))) return true;
+    if (names.every((n) => AUTO_GRANTED.has(n))) return this.hadRecentInput(webContents.id);
     if (!isPermissionCapableOrigin(origin)) return false;
 
     const undecided: PermissionName[] = [];

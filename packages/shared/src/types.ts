@@ -423,6 +423,8 @@ export interface ContentInit {
   extended: unknown[];
   observeDom: boolean;
   youtube: null | { fallbackSkip: boolean; sponsorBlock: boolean };
+  /** Top-level document of a site that may start media by itself although autoplay is blocked globally. */
+  autoplay: boolean;
 }
 export interface SponsorSegment {
   start: number;

@@ -139,6 +139,22 @@ function sitePages(port: number): Record<string, string> {
       <iframe id="okframe" src="/second.html" width="200" height="100"></iframe>
       <script>setTimeout(() => { const i = new Image(); i.id = 'lateimg'; i.width = 300; i.height = 100; i.src = '${u('adnet', '/late.png')}'; document.body.appendChild(i); }, 200);</script>`,
     ),
+    // Autoplay: a page that embeds a player from another site, and one that tries everything a page could do with a "user activation".
+    '/embed-media.html': page('Embeds media', `<p>host page</p><iframe id="player" src="${u('media', '/media.html')}" width="300" height="100"></iframe>`),
+    '/embed-media-delegated.html': page('Embeds media (delegated)', `<p>host page</p><iframe id="player" src="${u('media', '/media.html')}" width="300" height="100" allow="autoplay"></iframe>`),
+    '/activation.html': page(
+      'Activation',
+      `<audio id="a"></audio>
+      <script>
+        window.results = { autoplay: 'pending', fullscreen: 'pending', popup: 'pending', clipboard: 'pending', pointerLock: 'pending' };
+        const a = document.getElementById('a'); a.src = '/silence.wav';
+        a.play().then(() => { results.autoplay = 'played'; }, (e) => { results.autoplay = 'refused:' + e.name; });
+        document.documentElement.requestFullscreen().then(() => { results.fullscreen = 'entered'; }, (e) => { results.fullscreen = 'refused:' + e.name; });
+        const w = window.open('/second.html?activation'); results.popup = w ? 'opened' : 'blocked';
+        navigator.clipboard.writeText('written by page').then(() => { results.clipboard = 'written'; }, (e) => { results.clipboard = 'refused:' + e.name; });
+        try { const r = document.body.requestPointerLock(); if (r && r.then) r.then(() => { results.pointerLock = 'locked'; }, (e) => { results.pointerLock = 'refused:' + e.name; }); else results.pointerLock = 'requested'; } catch (e) { results.pointerLock = 'refused:' + e.name; }
+      </script>`,
+    ),
     '/embeds-auth.html': page('Embeds auth', `<p id="t">page with a password-protected image from another site</p><img id="pw" src="${u('authimg', '/pic.png')}" width="10" height="10">`),
     '/media.html': page(
       'Media',
@@ -174,6 +190,7 @@ export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixt
   const hits: string[] = [];
   const lists = { ...INITIAL_LISTS };
   let pages: Record<string, string> = {};
+  let port = 0;
 
   const handler = (req: IncomingMessage, res: ServerResponse) => {
     const host = (req.headers.host ?? '').split(':')[0]!.replace(/\.localhost$/, '');
@@ -213,8 +230,16 @@ export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixt
       const body = pages[url.pathname];
       return body ? send(200, 'text/html; charset=utf-8', body) : send(404, 'text/plain', 'not found');
     }
+    // A second, unblocked site that hosts a media page and embeds the first site's player.
+    if (host === 'media') {
+      if (url.pathname === '/silence.wav') return send(200, 'audio/wav', silentWav());
+      if (url.pathname === '/media.html') return send(200, 'text/html; charset=utf-8', pages['/media.html']!);
+      if (url.pathname === '/embed-site.html') return send(200, 'text/html; charset=utf-8', page('Embeds site', `<iframe id="player" src="http://site.localhost:${port}/media.html" width="300" height="100" allow="autoplay"></iframe>`));
+      return send(404, 'text/plain', 'not found');
+    }
     if (host === 'adnet') {
       if (url.pathname.endsWith('.png')) return send(200, 'image/png', PNG_1X1);
+
       if (url.pathname === '/ad.js') return send(200, 'text/javascript', 'window.adLoaded = true;');
       if (url.pathname === '/allowed.js') return send(200, 'text/javascript', 'window.allowedLoaded = true;');
       return send(200, 'text/html', page('Ad network', 'AD CONTENT'));
@@ -228,7 +253,7 @@ export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixt
 
   const server: Server = createServer(handler);
   await new Promise<void>((resolve) => server.listen(fixedPort, '127.0.0.1', resolve));
-  const port = (server.address() as AddressInfo).port;
+  port = (server.address() as AddressInfo).port;
   pages = sitePages(port);
 
   let httpsServer: Server | null = null;

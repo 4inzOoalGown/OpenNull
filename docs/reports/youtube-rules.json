@@ -1,0 +1,439 @@
+{
+  "baselineDate": "2026-12-08T08:02:32.246Z",
+  "scriptletLibrary": {
+    "project": "uBlock Origin",
+    "license": "GPL-3.0-or-later",
+    "repository": "https://github.com/gorhill/uBlock",
+    "tag": "1.77.4",
+    "commit": "107ff911f2c091fb38ef9b3d3c7e84e2d0eb18fa",
+    "count": 153,
+    "requiringTrust": 34
+  },
+  "lists": {
+    "easylist": {
+      "version": "202612080749",
+      "rulesMentioningYouTube": 30,
+      "unsupported": 1
+    },
+    "easylist-germany": {
+      "version": "202612080537",
+      "rulesMentioningYouTube": 1,
+      "unsupported": 0
+    },
+    "peter-lowe": {
+      "version": "Sun, 06 Dec 2026 12:13:40 GMT",
+      "rulesMentioningYouTube": 1,
+      "unsupported": 0
+    },
+    "ublock-filters": {
+      "version": "Tue, 08 Dec 2026 05:37:42 +0000",
+      "rulesMentioningYouTube": 54,
+      "unsupported": 2
+    },
+    "ublock-quick-fixes": {
+      "version": "Sat, 05 Dec 2026 23:49:34 +0000",
+      "rulesMentioningYouTube": 39,
+      "unsupported": 3
+    },
+    "ublock-unbreak": {
+      "version": "Sun, 29 Nov 2026 14:20:31 +0000",
+      "rulesMentioningYouTube": 5,
+      "unsupported": 0
+    },
+    "easyprivacy": {
+      "version": "202612080749",
+      "rulesMentioningYouTube": 17,
+      "unsupported": 0
+    },
+    "ublock-privacy": {
+      "version": "Mon, 07 Dec 2026 11:47:02 +0000",
+      "rulesMentioningYouTube": 10,
+      "unsupported": 1
+    },
+    "ublock-badware": {
+      "version": "Mon, 07 Dec 2026 01:09:27 +0000",
+      "rulesMentioningYouTube": 14,
+      "unsupported": 0
+    }
+  },
+  "unsupportedYouTubeRules": [
+    {
+      "list": "easylist",
+      "rule": "||googlevideo.com/videoplayback?$rewrite=abp-resource:blank-mp4,domain=laurelberninteriors.com|safeframe.googlesyndication.com",
+      "kind": "network"
+    },
+    {
+      "list": "ublock-filters",
+      "rule": "/^https:\\/\\/[a-z]{3,}\\.[a-z]{7,}\\.[a-z]{2,4}\\/.{15,}/$script,3p,header=etag:w/\"*-179*00000\",to=~ai|~au|~be|~br|~ch|~cz|~es|~fr|~de|~dk|~hr|~io|~jp|~nl|~pl|~ru|~tv|~uk|~edu|~gov|~net|~ampproject.org|~amazonaws.com|~bigbrain.gg|~bootstrapcdn.com|~cloudflare.com|~cookiebot.com|~cookielaw.org|~dailymotion.com|~facebook.com|~googleapis.com|~gstatic.com|~instagram.com|~jwplatform.com|~jwplayer.com|~musi",
+      "kind": "network"
+    },
+    {
+      "list": "ublock-filters",
+      "rule": "*,~edu,~edu.cn,~127.0.0.1,~adobe.com,~addtoany.com,~amazon.*,~antiphishing.biz,~apple.com,~archlinux.org,~azure.com,~bsky.app,~bing.com,~bitwarden.com,~canva.com,~captcha-delivery.com,~cbox.ws,~chatango.com,~chatgpt.com,~chess.com,~chrome.com,~claude.ai,~claude.com,~cloudflare.com,~codeberg.org,~consentmanager.net,~costco.com,~dailymotion.com,~disqus.com,~duck.ai,~ebay.*,~facebook.com,~fbsbx.com,~",
+      "kind": "network"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "rule": "www.youtube.com##^script[id]:has-text(window,\"fetch\")",
+      "kind": "cosmetic"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "rule": "/\\.googlevideo\\.com\\/videoplayback\\?expire=(?:[02-9]\\d+|1[1-68-9]\\d+|17[1-7]\\d+)&/$xhr,3p,method=get,domain=www.youtube.com",
+      "kind": "network"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "rule": "||youtube.com/api/stats/atr?ns=*&ver=2&cmt=1.*&fs=0&*&euri&lact=$xhr,method=post,badfilter",
+      "kind": "network"
+    },
+    {
+      "list": "ublock-privacy",
+      "rule": "||youtube.com/redirect?*^q=http$urlskip=?q +https",
+      "kind": "network"
+    }
+  ],
+  "conditionalBlocks": [
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-replace-xhr-response, /\"adPlacements.*?([A-Z]\"\\}|\"\\}{2\\,4})\\}\\]\\,/, , /playlist\\?list=|\\/player(?:\\?.+)?$|watch\\?[tv]=/)"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-replace-xhr-response, /\"adPlacements.*?(\"adSlots\"|\"adBreakHeartbeatParams\")/gms, $1, /\\/player(?:\\?.+)?$/)"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-rpfr, '\"adPlacements\"', '\"no_ads\"', player?)"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-rpfr, '\"adSlots\"', '\"no_ads\"', player?)"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/playlist?list=$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/playlist?list=$xhr,1p,replace=/\"adSlots\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/watch?$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/watch?$xhr,1p,replace=/\"adSlots\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/youtubei/v1/player?$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/youtubei/v1/player?$xhr,1p,replace=/\"adSlots\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "env_safari",
+      "rule": "||googlevideo.com/videoplayback*ctier=L&*%2Cxpc%2Cctier%2C$xhr,3p,domain=m.youtube.com|music.youtube.com"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!ext_ubol",
+      "rule": "*$script,xhr,3p,denyallow=ahcdn.com|ampproject.org|arc.io|b-cdn.net|blogger.com|bootstrapcdn.com|bunnycdn.ru|bytecdntp.com|cackle.me|chatango.com|cloudflare.com|cloudflare.net|cloudflarestorage.com|co"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "!ext_ubol",
+      "rule": "*$script,xhr,3p,denyallow=ahcdn.com|ampproject.org|arc.io|b-cdn.net|blogger.com|bootstrapcdn.com|bunnycdn.ru|bytecdntp.com|cackle.me|chatango.com|cloudflare.com|cloudflare.net|cloudflarestorage.com|co"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "env_mobile",
+      "rule": "||m.youtube.com/*/ad.js$script"
+    },
+    {
+      "list": "ublock-filters",
+      "condition": "ext_ubol",
+      "rule": "*$script,3p,denyallow=google.com|youtube.com|youtube-nocookie.com,domain=nunflix.org"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "env_firefox",
+      "rule": "youtube.com##+js(json-prune, playerResponse.adPlacements playerResponse.playerAds playerResponse.adSlots adPlacements playerAds adSlots legacyImportant)"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-replace-xhr-response, /\"adPlacements.*?([A-Z]\"\\}|\"\\}{2\\,4})\\}\\]\\,/, , /playlist\\?list=|\\/player(?:\\?.+)?$|watch\\?[tv]=/)"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-replace-xhr-response, /\"adPlacements.*?(\"adSlots\"|\"adBreakHeartbeatParams\")/gms, $1, /\\/player(?:\\?.+)?$/)"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-rpfr, '\"adPlacements\"', '\"no_ads\"', player?)"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-rpfr, '\"adSlots\"', '\"no_ads\"', player?)"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(trusted-rpfr, '\"adSlots\"', '\"no_ads\"', /^\\W+$/)"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##+js(rmnt, script, 'window,\"fetch\"')"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/playlist?list=$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/playlist?list=$xhr,1p,replace=/\"adSlots\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/watch?$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/watch?$xhr,1p,replace=/\"adSlots\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/youtubei/v1/player?$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||www.youtube.com/youtubei/v1/player?$xhr,1p,replace=/\"adSlots\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||youtube.com/youtubei/v1/get_watch?$xhr,1p,replace=/\"adPlacements\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "||youtube.com/youtubei/v1/get_watch?$xhr,1p,replace=/\"adSlots\"/\"no_ads\"/"
+    },
+    {
+      "list": "ublock-quick-fixes",
+      "condition": "!cap_html_filtering",
+      "rule": "www.youtube.com##^script[id]:has-text(window,\"fetch\")"
+    },
+    {
+      "list": "ublock-privacy",
+      "condition": "!ext_ubol",
+      "rule": "www.youtube.com##+js(no-xhr-if, /\\/api\\/stats\\/atr\\?.+?&rt=\\d+\\.\\d+.+?&volume=\\d+&cbr=.+?&fexp=v1%[-%0-9C]{300\\,}&.+?&muted=\\d(&vis=3)?&docid=/ method:POST)"
+    }
+  ],
+  "pages": {
+    "www.youtube.com": {
+      "scriptletsInjected": 35,
+      "scriptBytes": 321561,
+      "hidingRulesBytes": 1314,
+      "proceduralRules": 1
+    },
+    "m.youtube.com": {
+      "scriptletsInjected": 10,
+      "scriptBytes": 91304,
+      "hidingRulesBytes": 2721,
+      "proceduralRules": 1
+    },
+    "music.youtube.com": {
+      "scriptletsInjected": 8,
+      "scriptBytes": 65661,
+      "hidingRulesBytes": 1224,
+      "proceduralRules": 1
+    },
+    "www.youtube-nocookie.com": {
+      "scriptletsInjected": 8,
+      "scriptBytes": 65775,
+      "hidingRulesBytes": 1385,
+      "proceduralRules": 0
+    }
+  },
+  "youtubeScriptletRules": [],
+  "youtubeScriptletSummary": {
+    "rules": 0,
+    "distinctScriptlets": [],
+    "missingInLibrary": []
+  },
+  "networkProbes": [
+    {
+      "what": "ad statistics ping",
+      "url": "https://www.youtube.com/api/stats/ads?ver=2&ns=1",
+      "type": "xhr",
+      "decision": "block",
+      "rule": "||youtube.com^/api/stats/ads?"
+    },
+    {
+      "what": "ad playback ping",
+      "url": "https://www.youtube.com/pagead/adview?ai=x",
+      "type": "image",
+      "decision": "block",
+      "rule": "||youtube.com^/pagead/"
+    },
+    {
+      "what": "ad interaction ping",
+      "url": "https://www.youtube.com/pagead/interaction/?ai=x",
+      "type": "xhr",
+      "decision": "block",
+      "rule": "||youtube.com^/pagead/"
+    },
+    {
+      "what": "paid content ping",
+      "url": "https://www.youtube.com/pagead/paralleladview?ai=x",
+      "type": "image",
+      "decision": "block",
+      "rule": "||youtube.com^/pagead/"
+    },
+    {
+      "what": "viewthrough conversion",
+      "url": "https://www.youtube.com/pagead/viewthroughconversion/123/",
+      "type": "image",
+      "decision": "block",
+      "rule": "||youtube.com^/pagead/"
+    },
+    {
+      "what": "ptracking",
+      "url": "https://www.youtube.com/ptracking?ei=x",
+      "type": "xhr",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "DoubleClick id",
+      "url": "https://googleads.g.doubleclick.net/pagead/id",
+      "type": "xhr",
+      "decision": "redirect to neutral resource",
+      "rule": "||doubleclick.net^$xhr,redirect=noop.txt"
+    },
+    {
+      "what": "DoubleClick ad request",
+      "url": "https://ad.doubleclick.net/ddm/trackimp/x",
+      "type": "image",
+      "decision": "block",
+      "rule": "(?:\\.doubleclick\\.net\\/)|(?:\\.doubleclick\\.net%2f)$image"
+    },
+    {
+      "what": "Google ad services",
+      "url": "https://www.googleadservices.com/pagead/conversion/1/",
+      "type": "image",
+      "decision": "block",
+      "rule": "||googleadservices.com^"
+    },
+    {
+      "what": "IMA SDK",
+      "url": "https://imasdk.googleapis.com/js/sdkloader/ima3.js",
+      "type": "script",
+      "decision": "block",
+      "rule": "||imasdk.googleapis.com^"
+    },
+    {
+      "what": "ad break request",
+      "url": "https://www.youtube.com/youtubei/v1/player/ad_break?prettyPrint=false",
+      "type": "xhr",
+      "decision": "block",
+      "rule": "||youtube.com^/youtubei/v1/player/ad_break"
+    },
+    {
+      "what": "mid-roll info (legacy)",
+      "url": "https://www.youtube.com/get_midroll_info?ei=x",
+      "type": "xhr",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "ad video stream (marked by parameters)",
+      "url": "https://rr3---sn-4g5e6nzz.googlevideo.com/videoplayback?expire=1&ctier=L&oad=1&source=youtube",
+      "type": "media",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "content video stream",
+      "url": "https://rr3---sn-4g5e6nzz.googlevideo.com/videoplayback?expire=1&source=youtube&itag=248",
+      "type": "media",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "player data (must load)",
+      "url": "https://www.youtube.com/youtubei/v1/player?prettyPrint=false",
+      "type": "xhr",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "next data (must load)",
+      "url": "https://www.youtube.com/youtubei/v1/next?prettyPrint=false",
+      "type": "xhr",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "player script (must load)",
+      "url": "https://www.youtube.com/s/player/abcdef12/player_ias.vflset/de_DE/base.js",
+      "type": "script",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "thumbnail (must load)",
+      "url": "https://i.ytimg.com/vi/dQw4w9WgXcQ/hqdefault.jpg",
+      "type": "image",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "watch-time statistics (must load for history)",
+      "url": "https://www.youtube.com/api/stats/watchtime?ns=yt",
+      "type": "xhr",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "QoE statistics",
+      "url": "https://www.youtube.com/api/stats/qoe?fmt=248",
+      "type": "xhr",
+      "decision": "allow",
+      "rule": null
+    },
+    {
+      "what": "generate_204 connectivity check",
+      "url": "https://www.youtube.com/generate_204",
+      "type": "image",
+      "decision": "allow",
+      "rule": null
+    }
+  ]
+}

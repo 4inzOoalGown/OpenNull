@@ -7,7 +7,7 @@
 // The same page scripts run in all of them, so the numbers are comparable.
 import { execFileSync, spawn } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync, copyFileSync, cpSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync, copyFileSync, cpSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -187,6 +187,29 @@ class CdpPage {
     await this.send('Page.enable');
     await this.send('Page.addScriptToEvaluateOnNewDocument', { source });
   }
+  /**
+   * Records every network request of this page from now on. Returns a function that yields the list:
+   * { url, type, method, status, bytes (as transferred), blocked (reason, if the browser itself blocked it), failed }.
+   */
+  async recordNetwork() {
+    const requests = new Map();
+    this.connection.listeners.push((message) => {
+      if (message.sessionId !== this.sessionId || !message.method?.startsWith('Network.')) return;
+      const p = message.params;
+      if (message.method === 'Network.requestWillBeSent') requests.set(p.requestId, { url: p.request.url, method: p.request.method, type: p.type, status: null, bytes: 0, blocked: null, failed: null, at: Math.round(p.timestamp * 1000) });
+      const entry = requests.get(p.requestId);
+      if (!entry) return;
+      if (message.method === 'Network.responseReceived') entry.status = p.response.status;
+      else if (message.method === 'Network.loadingFinished') entry.bytes = p.encodedDataLength;
+      else if (message.method === 'Network.dataReceived') entry.bytes = Math.max(entry.bytes, (entry.received = (entry.received ?? 0) + p.encodedDataLength));
+      else if (message.method === 'Network.loadingFailed') {
+        entry.failed = p.errorText;
+        entry.blocked = p.blockedReason ?? (p.errorText === 'net::ERR_BLOCKED_BY_CLIENT' ? 'client' : null);
+      }
+    });
+    await this.send('Network.enable');
+    return () => [...requests.values()];
+  }
   async navigate(url) {
     await this.send('Page.navigate', { url });
   }
@@ -285,6 +308,8 @@ export async function launch(spec, options = {}) {
   let child;
   let page;
   let connection;
+  /** Filled at the end of this function; declared early because process events refer to it. */
+  const handle = { exited: null };
 
   if (spec.kind === 'cdp') {
     const args = [
@@ -297,9 +322,26 @@ export async function launch(spec, options = {}) {
       ...(options.args ?? []),
       ...(spec.opennull ? ['--', options.url ?? 'https://example.com/'] : [options.url ?? 'https://example.com/']),
     ];
-    child = spawn(spec.exe, args, { stdio: 'ignore', env: { ...process.env, ...(options.env ?? {}) }, detached: false });
+    // `options.log`: file that receives the browser's own console output (diagnosis of crashes).
+    const logFd = options.log ? openSync(options.log, 'w') : null;
+    child = spawn(spec.exe, args, { stdio: logFd === null ? 'ignore' : ['ignore', logFd, logFd], env: { ...process.env, ...(options.env ?? {}) }, detached: false });
+    child.on('exit', (code, signal) => {
+      handle.exited = { code, signal };
+    });
     const version = await waitFor(() => fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json()), `${spec.label} debugging port`, 40_000, 200);
     connection = await new Connection(version.webSocketDebuggerUrl).open();
+    if (spec.opennull && options.settingsPatch) {
+      // This browser's settings are changed the way its own settings page does it: through the toolbar's API.
+      const toolbar = await waitFor(async () => {
+        const { targetInfos } = await connection.send('Target.getTargets');
+        return targetInfos.find((t) => t.url.startsWith('opennull://chrome'));
+      }, 'toolbar target', 20_000, 200);
+      const { sessionId: toolbarSession } = await connection.send('Target.attachToTarget', { targetId: toolbar.targetId, flatten: true });
+      const result = await connection.send('Runtime.evaluate', { expression: `window.browser.invoke('settings.patch', ${JSON.stringify(options.settingsPatch)}).then(() => 'ok')`, awaitPromise: true, returnByValue: true }, { sessionId: toolbarSession });
+      if (result.result?.value !== 'ok') throw new Error(`settings patch failed: ${JSON.stringify(result.exceptionDetails ?? result.result)}`);
+      await connection.send('Target.detachFromTarget', { sessionId: toolbarSession });
+      await sleep(1500);
+    }
     const wanted = new URL(options.url ?? 'https://example.com/').hostname;
     const target = await waitFor(async () => {
       const { targetInfos } = await connection.send('Target.getTargets');
@@ -324,7 +366,7 @@ export async function launch(spec, options = {}) {
     page.browserVersion = `Firefox/${session.capabilities?.browserVersion ?? '?'}`;
   }
 
-  const handle = {
+  Object.assign(handle, {
     spec,
     page,
     profileDir,
@@ -342,17 +384,37 @@ export async function launch(spec, options = {}) {
       await sleep(1200);
       if (!options.profileDir) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
     },
-  };
+  });
   return handle;
 }
 
 /** Answers a consent wall (YouTube / Google) with "reject all", if one is shown. Returns true if it clicked. */
 export async function rejectConsent(page) {
+  // Two forms exist: a separate page on consent.youtube.com / consent.google.com, and a dialog inside
+  // the YouTube page itself. While the dialog is open YouTube keeps every video paused, so a
+  // measurement without an answer would only measure the dialog.
   const clicked = await page
-    .evaluate(`(() => { if (!/consent\\./.test(location.hostname)) return false; const b = [...document.querySelectorAll('button, input[type=submit]')].find((x) => /alle ablehnen|ablehnen|reject all|reject|tout refuser/i.test(x.innerText || x.value || x.getAttribute('aria-label') || '')); if (b) b.click(); return !!b; })()`)
+    .evaluate(
+      `(() => {
+        const wanted = /alle ablehnen|ablehnen|reject all|reject the use|reject|tout refuser/i;
+        const label = (x) => x.innerText || x.value || x.getAttribute('aria-label') || '';
+        const onConsentHost = /consent\\./.test(location.hostname);
+        const dialog = document.querySelector('ytd-consent-bump-v2-lightbox, tp-yt-paper-dialog #content.ytd-consent-bump-v2-lightbox');
+        const scope = onConsentHost ? document : dialog;
+        if (!scope) return false;
+        const b = [...scope.querySelectorAll('button, input[type=submit]')].find((x) => wanted.test(label(x)));
+        if (b) b.click();
+        return b ? (onConsentHost ? 'page' : 'dialog') : false;
+      })()`,
+    )
     .catch(() => false);
   if (clicked) await sleep(4000);
   return clicked;
+}
+
+/** True while YouTube's in-page consent dialog is open (it pauses playback). */
+export function consentDialogOpen(page) {
+  return page.evaluate(`(() => { const d = document.querySelector('ytd-consent-bump-v2-lightbox'); return !!d && d.getBoundingClientRect().height > 0; })()`).catch(() => false);
 }
 
 export function median(values) {
@@ -386,4 +448,22 @@ export function keepDisplayAwake() {
       /* ignore */
     }
   };
+}
+
+/**
+ * Waits until YouTube's consent question (separate page or in-page dialog) has appeared and
+ * answers it with "reject all". On a fresh profile it shows up several seconds after the first
+ * page. Returns how it was answered ('page', 'dialog') or false if none appeared in time.
+ */
+export async function settleConsent(page, timeoutMs = 25_000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const answered = await rejectConsent(page);
+    if (answered) {
+      await waitFor(async () => !(await consentDialogOpen(page)) && !(await page.evaluate('/consent\./.test(location.hostname)').catch(() => true)), 'consent to close', 15_000, 500).catch(() => undefined);
+      return answered;
+    }
+    await sleep(1000);
+  }
+  return false;
 }

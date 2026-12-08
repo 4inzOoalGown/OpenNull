@@ -40,6 +40,11 @@ function boot(): void {
   }
   if (!init) return;
 
+  // Autoplay is blocked globally through Chromium's "needs a user activation" policy. The top-level
+  // document of a site that may start media on its own gets that activation here – at document
+  // start, before any page script can ask to play. Frames never get it.
+  if (init.autoplay && window.top === window) void webFrame.executeJavaScript('void 0', true).catch(() => undefined);
+
   if (init.active) {
     ipcRenderer.on(IPC_CONTENT_COLLAPSE, (_event, urls: unknown) => {
       // The element may be inserted a moment after its request was decided.

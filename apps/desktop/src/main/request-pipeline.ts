@@ -230,7 +230,7 @@ export class RequestPipeline {
     if (!engines || !settings.adblock.enabled || site.adblock === false) return {};
     const sample = (this.requestCount & 15) === 0;
     const t0 = sample ? performance.now() : 0;
-    const result = engines.content.match({ url, type, sourceUrl: pageUrl });
+    const result = engines.content.match({ url, type, sourceUrl: pageUrl, method: details.method });
     if (sample) {
       this.matchSamples += 1;
       this.matchMicrosTotal += (performance.now() - t0) * 1000;

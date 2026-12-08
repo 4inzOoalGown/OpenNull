@@ -10,7 +10,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { browserCatalog, keepDisplayAwake, launch, machineInfo, median, rejectConsent, sleep, waitFor } from './lib.mjs';
+import { browserCatalog, consentDialogOpen, keepDisplayAwake, launch, machineInfo, median, rejectConsent, settleConsent, sleep, waitFor } from './lib.mjs';
 
 const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
@@ -35,7 +35,7 @@ const PLAYLIST = arg('--playlist', 'https://www.youtube.com/watch?v=kJQP7kiw5Fk&
 const SAMPLER = `
 (() => {
   if (window.top !== window || window.__m) return;
-  const m = window.__m = { adMs: 0, adEpisodes: 0, firstPlayerAt: null, firstAdAt: null, firstContentAt: null, enforcement: false, hiddenSamples: 0, samples: 0, events: [] };
+  const m = window.__m = { adMs: 0, adEpisodes: 0, firstPlayerAt: null, firstAdAt: null, firstContentAt: null, reached3sAt: null, stalledMs: 0, enforcement: false, hiddenSamples: 0, samples: 0, events: [] };
   let wasAd = false; let last = performance.now();
   setInterval(() => {
     const now = performance.now(); const dt = now - last; last = now; m.samples++;
@@ -49,11 +49,15 @@ const SAMPLER = `
     else if (wasAd) m.events.push(['ad-end', Math.round(now)]);
     wasAd = ad;
     if (!ad && m.firstContentAt === null && v.currentTime > 0.05 && !v.paused && v.readyState >= 2) { m.firstContentAt = Math.round(now); m.events.push(['content', Math.round(now)]); }
+    // A first frame is not playback yet: also note when three seconds of the video have really played,
+    // and how long the player sat still (not paused, not advancing) before that.
+    if (!ad && m.reached3sAt === null && v.currentTime >= 3) { m.reached3sAt = Math.round(now); m.events.push(['3s', Math.round(now)]); }
+    if (!ad && m.reached3sAt === null && !v.paused && m.firstContentAt !== null && v.currentTime === m.time) m.stalledMs += dt;
     m.ad = ad; m.time = v.currentTime; m.paused = v.paused; m.ready = v.readyState; m.height = v.videoHeight; m.duration = v.duration; m.ended = v.ended;
   }, 50);
 })();`;
 
-const read = (page) => page.evaluate(`(() => { const m = window.__m; return m ? { ...m, adMs: Math.round(m.adMs), url: location.href, visible: document.visibilityState } : null; })()`);
+const read = (page) => page.evaluate(`(() => { const m = window.__m; return m ? { ...m, adMs: Math.round(m.adMs), stalledMs: Math.round(m.stalledMs), url: location.href, visible: document.visibilityState } : null; })()`);
 const pageAds = (page) =>
   page.evaluate(`(() => { const sel = 'ytd-ad-slot-renderer, ytd-promoted-sparkles-web-renderer, #player-ads > *, ytd-companion-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-banner-promo-renderer, #masthead-ad'; const all = [...document.querySelectorAll(sel)]; return { adElements: all.length, visibleAdElements: all.filter((e) => e.offsetParent !== null && e.getBoundingClientRect().height > 0).length }; })()`);
 const player = (code) => `(() => { const p = document.querySelector('#movie_player'); if (!p) return null; ${code} })()`;
@@ -92,6 +96,8 @@ async function preroll(page, videoId, run) {
   return {
     videoId, run, startedByScript: nudged, visible: m?.visible, hiddenSamples: m?.hiddenSamples ?? null,
     playerAfterMs: m?.firstPlayerAt ?? null, contentAfterMs: m?.firstContentAt ?? null, firstAdAfterMs: m?.firstAdAt ?? null,
+    // Start delay as a viewer experiences it: when three seconds had played, minus those three seconds.
+    effectiveStartMs: m?.reached3sAt != null ? m.reached3sAt - 3000 : null, stalledMs: m?.stalledMs ?? null,
     adSeconds: m ? Math.round(m.adMs / 100) / 10 : null, adEpisodes: m?.adEpisodes ?? null, enforcementMessage: m?.enforcement ?? null,
     positionAtEnd: m ? Math.round(m.time * 10) / 10 : null, videoHeight: m?.height ?? null, ...ads,
   };
@@ -197,7 +203,7 @@ async function features(page) {
   return result;
 }
 
-const report = { date: new Date().toISOString(), label, machine: machineInfo(), method: 'Fresh temporary profile per browser, visible window kept above other windows, not signed in, audio muted. Times are milliseconds from navigation start of the watch page (performance.now) to the first frame of the requested video while no ad is marked in the player.', browsers: {} };
+const report = { date: new Date().toISOString(), label, machine: machineInfo(), method: 'Fresh temporary profile per browser, visible window kept above other windows, not signed in, audio muted. Times are milliseconds from navigation start of the watch page (performance.now). First frame:  the first frame of the requested video while no ad is marked in the player. Effective start: the moment three seconds of the video had played, minus those three seconds (a first frame followed by buffering does not count as started).', browsers: {} };
 mkdirSync(dirname(out), { recursive: true });
 const releaseDisplay = keepDisplayAwake();
 await sleep(3000);
@@ -217,8 +223,9 @@ for (const id of browsers) {
     // Blockers of a fresh profile need a moment (Brave downloads its components, uBlock Origin compiles its lists).
     const warmup = id === 'brave' ? 75_000 : id === 'firefox' ? 40_000 : 8000;
     await sleep(3000);
-    await rejectConsent(page);
+    entry.consent = await settleConsent(page);
     await sleep(warmup);
+    if (await consentDialogOpen(page)) throw new Error('consent dialog still open – playback would stay paused');
     browser.onTop(true);
 
     if (scenarios.has('preroll')) {
@@ -227,12 +234,12 @@ for (const id of browsers) {
         for (const videoId of PREROLL_VIDEOS) {
           const r = await preroll(page, videoId, run);
           entry.preroll.push(r);
-          console.log(`  pre-roll ${videoId} #${run}: content after ${r.contentAfterMs} ms, ads ${r.adSeconds} s, visible ad elements ${r.visibleAdElements}${r.startedByScript ? ' (started by script)' : ''}${r.enforcementMessage ? ' ENFORCEMENT MESSAGE' : ''}`);
+          console.log(`  pre-roll ${videoId} #${run}: first frame ${r.contentAfterMs} ms, playing since ${r.effectiveStartMs} ms, stalled ${r.stalledMs} ms, ads ${r.adSeconds} s, visible ad elements ${r.visibleAdElements}${r.startedByScript ? ' (started by script)' : ''}${r.enforcementMessage ? ' ENFORCEMENT MESSAGE' : ''}`);
         }
       }
-      const times = entry.preroll.map((r) => r.contentAfterMs);
+      const times = entry.preroll.map((r) => r.effectiveStartMs);
       entry.prerollSummary = {
-        videos: entry.preroll.length, medianContentAfterMs: median(times), minContentAfterMs: Math.min(...times.filter((t) => t !== null)), maxContentAfterMs: Math.max(...times.filter((t) => t !== null)),
+        videos: entry.preroll.length, medianEffectiveStartMs: median(times), minEffectiveStartMs: Math.min(...times.filter((t) => t !== null)), maxEffectiveStartMs: Math.max(...times.filter((t) => t !== null)), medianFirstFrameMs: median(entry.preroll.map((r) => r.contentAfterMs)),
         notStarted: times.filter((t) => t === null).length, totalAdSeconds: Math.round(entry.preroll.reduce((a, r) => a + (r.adSeconds ?? 0), 0) * 10) / 10, videosWithAds: entry.preroll.filter((r) => (r.adSeconds ?? 0) > 0).length,
       };
       console.log(`  summary: ${JSON.stringify(entry.prerollSummary)}`);

@@ -6,6 +6,8 @@ export interface EngineRequest {
   type: string;
   /** URL of the top-level document that caused the request. */
   sourceUrl: string;
+  /** HTTP method, for rules restricted to certain methods ($method=…). Omitted = rules of that kind do not apply. */
+  method?: string;
 }
 
 export interface MatchResult {

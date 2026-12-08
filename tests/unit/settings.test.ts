@@ -103,3 +103,15 @@ describe('validators', () => {
     expect(v.array(v.int(), 3)([1, 2])).toEqual([1, 2]);
   });
 });
+
+describe('autoplay exception', () => {
+  it('covers the media platforms and their subdomains, not look-alikes', async () => {
+    const { isAutoplaySite, siteAllowsAutoplay } = await import('@browser/shared');
+    for (const host of ['youtube.com', 'www.youtube.com', 'm.youtube.com', 'music.youtube.com', 'www.youtube-nocookie.com', 'player.vimeo.com', 'WWW.YouTube.com']) expect(isAutoplaySite(host), host).toBe(true);
+    for (const host of ['notyoutube.com', 'youtube.com.evil.example', 'fakeyoutube.com', 'youtube.co', 'youtube.com.', 'evil.example', '', 'xn--youtube-abc.com', 'youtubecom']) expect(isAutoplaySite(host), host).toBe(false);
+    // The user's choice for a site always wins over the built-in list.
+    expect(siteAllowsAutoplay('www.youtube.com', { autoplay: false })).toBe(false);
+    expect(siteAllowsAutoplay('news.example', { autoplay: true })).toBe(true);
+    expect(siteAllowsAutoplay('news.example', {})).toBe(false);
+  });
+});

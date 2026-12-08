@@ -1,12 +1,12 @@
 import { ipcMain } from 'electron';
 import {
-  IPC_CONTENT_DOM, IPC_CONTENT_EVENT, IPC_CONTENT_INIT, IPC_CONTENT_SPONSOR, hostnameOf, isHttpUrl,
+  IPC_CONTENT_DOM, IPC_CONTENT_EVENT, IPC_CONTENT_INIT, IPC_CONTENT_SPONSOR, hostnameOf, isHttpUrl, siteAllowsAutoplay,
   type ContentInit, type SponsorSegment,
 } from '@browser/shared';
 import { buildLookupUrl, isValidVideoId, parseLookupResponse } from '@browser/privacy-engine';
 import type { Services } from './services.js';
 
-const INACTIVE: ContentInit = { active: false, styles: '', scripts: [], extended: [], observeDom: false, youtube: null };
+const INACTIVE: ContentInit = { active: false, styles: '', scripts: [], extended: [], observeDom: false, youtube: null, autoplay: false };
 const YOUTUBE_HOST = /^(www\.|m\.)?youtube\.com$/;
 const MAX_FEATURES = 4000;
 type SegmentCache = Map<string, { time: number; segments: SponsorSegment[] }>;
@@ -52,14 +52,16 @@ export function installContentIpc(services: Services): void {
         isMainFrame && YOUTUBE_HOST.test(pageHost)
           ? { fallbackSkip: active && settings.adblock.youtubeFallback, sponsorBlock: settings.sponsorblock.enabled && site.sponsorblock !== false }
           : null;
+      // Only the top-level document of an allowed site; never a frame, whatever page it is embedded in.
+      const autoplay = isMainFrame && settings.tabs.blockAutoplay && siteAllowsAutoplay(pageHost, site);
       if (!active || !engines) {
-        event.returnValue = { ...INACTIVE, youtube } satisfies ContentInit;
+        event.returnValue = { ...INACTIVE, youtube, autoplay } satisfies ContentInit;
         return;
       }
       const wantStyles = settings.adblock.cosmetic && site.cosmetic !== false;
       const wantScripts = settings.adblock.scriptlets && site.scriptlets !== false;
       const cosmetics = engines.content.getInitialCosmetics(href, { styles: wantStyles, scriptlets: wantScripts });
-      event.returnValue = { active: cosmetics.active, styles: cosmetics.styles, scripts: cosmetics.scripts, extended: cosmetics.extended.slice(0, 500), observeDom: cosmetics.active && wantStyles, youtube } satisfies ContentInit;
+      event.returnValue = { active: cosmetics.active, styles: cosmetics.styles, scripts: cosmetics.scripts, extended: cosmetics.extended.slice(0, 500), observeDom: cosmetics.active && wantStyles, youtube, autoplay } satisfies ContentInit;
     } catch (error) {
       console.error('[content] init failed', error);
       event.returnValue = INACTIVE;

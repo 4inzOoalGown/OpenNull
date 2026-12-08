@@ -1,6 +1,6 @@
 import { WebContentsView, type WebContents, type WebPreferences } from 'electron';
 import {
-  BRANDING, INTERNAL_PAGES, emptyCounts, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl, siteAllowsAutoplay,
+  BRANDING, INTERNAL_PAGES, emptyCounts, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
   type BlockCounts, type BlockedPopup, type ConnectionState, type InterstitialInfo, type StatCategory, type TabState,
 } from '@browser/shared';
 import { checkContentNavigation, decidePopup, isAllowedBrowserInitiated, isCertificateError, isHttpsFallbackError } from '@browser/security-engine';
@@ -533,7 +533,6 @@ export class Tab {
       this.committedUrl = url;
       const origin = safeParseUrl(url)?.origin ?? null;
       if (origin !== previousOrigin) this.services.permissions.onTabNavigated(wc.id, origin);
-      this.allowSiteAutoplay(wc, url);
       if (this.interstitial) return;
       this.url = url;
       // Chromium reports a page icon only when it differs from the previous document's. Within a site
@@ -639,17 +638,9 @@ export class Tab {
     });
   }
 
-  /**
-   * Autoplay is blocked globally through Chromium's "needs a user activation" policy. For sites that
-   * are allowed to start media on their own (media platforms, or sites the user allowed) the new
-   * document gets that activation right when it commits – before any page script asks to play.
-   * Pop-ups are unaffected: the pop-up guard only counts real mouse and keyboard input.
-   */
-  private allowSiteAutoplay(wc: WebContents, url: string): void {
-    if (!this.services.settings.get().tabs.blockAutoplay || !isHttpUrl(url)) return;
-    const host = hostnameOf(url);
-    if (!siteAllowsAutoplay(host, this.services.siteSettings.get(host))) return;
-    wc.executeJavaScript('void 0', true).catch(() => undefined);
+  /** Milliseconds since the last real mouse or keyboard input in this tab's page. */
+  msSinceUserInput(): number {
+    return Date.now() - this.lastGestureAt;
   }
 
   private noteGesture(startsNewGesture: boolean): void {

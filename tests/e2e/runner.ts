@@ -979,6 +979,56 @@ async function runRegressionTests(site: (path: string) => string): Promise<void>
     closeExtraTabs();
   });
 
+  await test('autoplay exception: only the allowed site itself may start media, nothing else', async () => {
+    const s = services.settings.get();
+    services.updateSettings({ ...s, tabs: { ...s.tabs, blockAutoplay: true } });
+    const result = (tab: Tab) => waitFor(() => js<string>(tab, 'window.autoplayResult').then((r) => (r !== 'pending' ? r : null)), 'autoplay result');
+    const frameResult = (tab: Tab) =>
+      waitFor(async () => {
+        const frame = tab.webContents!.mainFrame.frames[0];
+        const r = frame ? ((await frame.executeJavaScript('window.autoplayResult').catch(() => 'pending')) as string) : 'pending';
+        return r !== 'pending' ? r : null;
+      }, 'autoplay result in embedded frame');
+
+    // Default: blocked on an ordinary site.
+    const tab = await openTab(site('/media.html'));
+    assert((await result(tab)).startsWith('refused'), 'ordinary site: blocked');
+    // The user allows this one site.
+    services.siteSettings.set('site.localhost', { autoplay: true });
+    tab.reload();
+    await settle(tab);
+    equal(await result(tab), 'played', 'allowed site: media starts');
+    // Another site in the same tab is still blocked – the permission does not travel along.
+    await navigate(tab, fixtures.url('media', '/media.html'));
+    assert((await result(tab)).startsWith('refused'), 'other site in the same tab: blocked');
+    // Content of another site embedded in the allowed site is blocked (this is how video ads are delivered) …
+    await navigate(tab, site('/embed-media.html'));
+    assert((await frameResult(tab)).startsWith('refused'), 'foreign frame inside the allowed site: blocked');
+    // … unless the allowed site itself hands the right on to that frame (allow="autoplay"), as web standards provide.
+    await navigate(tab, site('/embed-media-delegated.html'));
+    equal(await frameResult(tab), 'played', 'frame the allowed site explicitly delegated to');
+    // The allowed site embedded somewhere else gets nothing either.
+    await navigate(tab, fixtures.url('media', '/embed-site.html'));
+    assert((await frameResult(tab)).startsWith('refused'), 'allowed site embedded in another site: blocked');
+
+    // What the allowed site can and cannot do with it: media yes; pop-up, full screen, clipboard, pointer lock no.
+    const before = win().tabs.length;
+    await navigate(tab, site('/activation.html'));
+    const results = await waitFor(() => js<Record<string, string>>(tab, 'window.results').then((r) => (Object.values(r).every((v) => v !== 'pending') ? r : null)), 'activation results', 6000).catch(async () => js<Record<string, string>>(tab, 'window.results'));
+    equal(results.autoplay, 'played', 'media plays');
+    equal(results.popup, 'blocked', 'no pop-up without real input');
+    // A refused request is either rejected or simply never answered – what counts is that nothing happened.
+    assert(results.fullscreen !== 'entered' && (await js<boolean>(tab, 'document.fullscreenElement === null')), `no full screen without real input (${results.fullscreen})`);
+    assert(results.clipboard !== 'written', `no clipboard write without real input (${results.clipboard})`);
+    assert(results.pointerLock !== 'locked' && (await js<boolean>(tab, 'document.pointerLockElement === null')), `no pointer lock without real input (${results.pointerLock})`);
+    equal(win().tabs.length, before, 'no tab was opened');
+    equal(win().win.isFullScreen(), false, 'window is not in full screen');
+
+    // The built-in list covers the platforms themselves, not look-alikes.
+    services.siteSettings.remove('site.localhost');
+    closeExtraTabs();
+  });
+
   await test('BUG-010 background tabs are hidden for the page, the visible tab is not', async () => {
     const first = await openTab(site('/'));
     const second = await openTab(site('/second.html'));

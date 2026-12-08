@@ -1,5 +1,5 @@
 export * from './types.js';
-export { ghosteryFactory } from './ghostery.js';
+export { ghosteryFactory, hasWellFormedArguments, preprocessorConditionHolds } from './ghostery.js';
 import { ghosteryFactory } from './ghostery.js';
 import type { EngineFactory } from './types.js';
 
