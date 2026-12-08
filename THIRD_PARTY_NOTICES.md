@@ -24,30 +24,38 @@ Die Icons der Oberfläche sind für dieses Projekt gezeichnet.
 esbuild (MIT), Vite (MIT), @vitejs/plugin-react (MIT), TypeScript (Apache-2.0), Vitest (MIT), electron-builder (MIT)
 samt deren Abhängigkeiten. Sie sind nicht Teil der ausgelieferten Anwendung.
 
-## Zur Laufzeit geladene Daten (nicht im Paket enthalten)
+## Mitgelieferte und nachgeladene Filterdaten
 
-Filterlisten und die Scriptlet-Bibliothek werden vom Browser direkt bei den Herausgebern abgerufen. Das Projekt
-verteilt sie nicht weiter. Lizenzangaben wurden am 7. Dezember 2026 aus den Kopfzeilen der Listen bzw. den
-Projektseiten übernommen.
+Seit Version 0.2.0 (Entwicklungsstand) enthält das Installationspaket einen Schnappschuss der Filterlisten
+(`resources/baseline/lists/*.txt.gz`, unverändert), die daraus kompilierten Engines und die Scriptlet-Bibliothek
+(`dist/assets/scriptlets.json`), damit der Schutz ab dem ersten Start wirkt. Danach lädt der Browser die Listen direkt
+bei den Herausgebern nach. Herkunft und SHA-256 jeder Datei stehen in `resources/baseline/manifest.json`.
+Lizenzangaben wurden am 7. Dezember 2026 aus den Kopfzeilen der Listen bzw. den Projektseiten übernommen.
 
-| Liste | Herausgeber | Lizenz laut Herausgeber |
-| --- | --- | --- |
-| EasyList, EasyPrivacy, EasyList Germany | The EasyList authors | GPL-3.0 oder CC BY-SA 3.0 |
-| EasyList Cookie List | Fanboy / EasyList | CC BY 3.0 |
-| uBlock filters (Basis, Privacy, Quick fixes, Unbreak, Badware, Annoyances) | uBlock Origin | GPL-3.0 |
-| AdGuard Base, Tracking Protection, URL Tracking, Annoyances | AdGuard | GPL-3.0 |
-| Peter Lowe's Ad and tracking server list | Peter Lowe | siehe pgl.yoyo.org/license – **noch nicht abschliessend geprüft** |
-| Online Malicious URL Blocklist (URLhaus), Phishing URL Blocklist | malware-filter | MIT / CC0-1.0 |
-| Scriptlets und Redirect-Ressourcen (`resources.json`) | uBlock Origin, verteilt über das Ghostery-Adblocker-Repository | GPL-3.0 |
-| SponsorBlock-Daten (optional) | SponsorBlock | CC BY-NC-SA 4.0 |
+| Liste | Herausgeber | Lizenz laut Herausgeber | im Paket |
+| --- | --- | --- | --- |
+| EasyList, EasyPrivacy, EasyList Germany | The EasyList authors | GPL-3.0 oder CC BY-SA 3.0 | ja |
+| EasyList Cookie List | Fanboy / EasyList | CC BY 3.0 | ja |
+| uBlock filters (Basis, Privacy, Quick fixes, Unbreak, Badware, Annoyances) | uBlock Origin | GPL-3.0 | ja |
+| AdGuard Base, Tracking Protection, URL Tracking, Annoyances | AdGuard | GPL-3.0 | ja |
+| Peter Lowe's Ad and tracking server list | Peter Lowe | **unklar**, siehe offene Frage 2 | ja |
+| Online Malicious URL Blocklist (URLhaus), Phishing URL Blocklist | malware-filter | MIT / CC0-1.0 | ja |
+| Scriptlets und Redirect-Ressourcen (`resources.json`) | uBlock Origin, verteilt über das Ghostery-Adblocker-Repository | GPL-3.0-or-later | ja |
+| SponsorBlock-Daten (optional) | SponsorBlock | CC BY-NC-SA 4.0 | nein, nur zur Laufzeit |
+
+## Projektlizenz
+
+Der eigene Code steht seit dem 8. Dezember 2026 unter `GPL-3.0-or-later` ([LICENSE](LICENSE)). Die Lizenz passt zu
+den mitgelieferten Scriptlets und Listen (GPL-3.0) und ist mit der Engine (MPL-2.0, Abschnitt 3.3 erlaubt die
+Verbindung mit GPL-Code) sowie mit den MIT- und BSD-Komponenten vereinbar. Änderungen an den MPL-Dateien der Engine
+bleiben unter MPL-2.0.
 
 ## Offene Lizenzfragen
 
-1. **Projektlizenz.** Die Engine (MPL-2.0) erlaubt die Kombination mit Code unter anderer Lizenz, verlangt aber die
-   Offenlegung von Änderungen an den MPL-Dateien. Der eigene Code ist bisher unlizenziert.
-   Naheliegende Kandidaten: MPL-2.0 (passt zur Engine und zu Brave/Firefox) oder GPL-3.0 (passt zu uBlock und den Listen).
-2. **Scriptlet-Bibliothek (GPL-3.0).** Sie wird zur Laufzeit als Datei geladen und im Browser des Benutzers ausgeführt,
-   nicht mit dem Programm verteilt. Ob das für eine nicht-GPL-Projektlizenz genügt, ist vor einer Veröffentlichung
-   rechtlich zu klären. Wird die Datei künftig mitgeliefert (für Schutz ab der ersten Sekunde), spricht das für GPL-3.0.
-3. **Peter Lowe's Liste** und **SponsorBlock-Daten** (nicht kommerziell): Bedingungen vor jeder kommerziellen Nutzung prüfen.
-4. **Marken.** «YouTube», «Chrome», «Edge» und andere Namen werden nur beschreibend verwendet.
+1. **SponsorBlock-Daten** (nicht kommerziell): werden nicht mitgeliefert, nur auf Wunsch des Benutzers abgerufen.
+2. **Peter Lowe's Liste.** Die Seite der Liste erlaubt formlos, sie mit anderen Listen zu kombinieren und
+   weiterzuverbreiten, nennt aber keine Lizenz. Die allgemeine Lizenzseite des Autors (pgl.yoyo.org/license,
+   geprüft am 8. Dezember 2026) verbietet jede Weitergabe, mit der jemand Geld verdient, sagt aber nicht, ob sie für die
+   Liste gilt. Bis zu einer schriftlichen Bestätigung des Autors ist die Weitergabe im Installationspaket nicht
+   eindeutig gedeckt. Möglichkeiten: Zustimmung einholen oder die Liste nicht mehr mitliefern (nur nachladen).
+3. **Marken.** «YouTube», «Chrome», «Edge» und andere Namen werden nur beschreibend verwendet.

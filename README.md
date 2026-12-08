@@ -3,10 +3,15 @@
 Ein eigenständiger Desktop-Webbrowser auf Chromium-Basis mit fest eingebauter Werbe-, Tracker- und Pop-up-Blockierung.
 Es ist keine Erweiterung nötig, der Schutz ist ab dem ersten Start aktiv.
 
-> **Stand: 0.1.0 (erster funktionsfähiger Entwicklungsstand, 8. Dezember 2026).**
-> Der Browser startet, zeigt Webseiten an, blockiert nachweislich Werbung und Pop-ups und besteht 133 automatisierte Tests.
-> Er ist **noch nicht für den produktiven Alltagseinsatz freigegeben**: Die Pakete sind nicht signiert und es gibt kein
-> automatisches Sicherheitsupdate. Die bekannten Einschränkungen stehen unten und in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+> **Veröffentlichte Version: 0.1.0 (8. Dezember 2026).** Die Abschnitte «Was funktioniert», «Bekannte Einschränkungen»
+> und «Installation» beschreiben diese Version. Der Browser startet, zeigt Webseiten an, blockiert nachweislich Werbung und
+> Pop-ups und bestand bei der Veröffentlichung 133 automatisierte Tests. Er ist **noch nicht für den produktiven
+> Alltagseinsatz freigegeben**: Die Pakete sind nicht signiert und es gibt kein automatisches Sicherheitsupdate.
+> Die bekannten Einschränkungen stehen unten und in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
+>
+> Was sich im Entwicklungsbranch `v0.2.0-dev` geändert hat, steht gesondert im Abschnitt
+> [Entwicklungsbranch v0.2.0-dev](#entwicklungsbranch-v020-dev). Für diesen Branch gibt es noch keine Version,
+> keine Pakete und keine Release-Notizen.
 
 Name, Logo und Design sind vorläufig. Der Produktname steht an genau einer Stelle
 ([packages/shared/src/branding.ts](packages/shared/src/branding.ts)) und lässt sich dort austauschen.
@@ -38,7 +43,39 @@ Name, Logo und Design sind vorläufig. Der Produktname steht an genau einer Stel
 - **Keine Erweiterungen, kein Passwortmanager, keine Profile, keine Synchronisierung** in dieser Version (siehe [Roadmap](docs/ROADMAP.md)).
 - **USB, Bluetooth, HID, serielle Schnittstellen, Dateisystemzugriff und Bildschirmfreigabe** werden immer abgelehnt.
 - **Nur Windows 10/11 x64 ist gebaut und getestet.** Linux- und macOS-Ziele sind in der Paketierung vorbereitet, aber ungetestet.
-- **HTTP-Basic-Auth-Dialoge** fehlen; solche Seiten laden nicht.
+- **HTTP-Basic-Auth-Dialoge** fehlen in 0.1.0; solche Seiten laden nicht. *Im Entwicklungsbranch umgesetzt, siehe unten.*
+
+## Entwicklungsbranch v0.2.0-dev
+
+Dieser Abschnitt gilt **nur für den Branch `v0.2.0-dev`**, nicht für die veröffentlichte Version 0.1.0. Der Branch ist
+Arbeitsstand: Die Paketversion lautet weiterhin 0.1.0, es gibt daraus weder Installer noch portable Version, und er ist
+nicht als Vorabversion veröffentlicht.
+
+Geprüft am 8. Dezember 2026 auf Windows 11 x64 (Electron 45.6.1):
+
+| Prüfung | Ergebnis |
+| --- | --- |
+| `npm run typecheck` | ohne Fehler |
+| `npm test` (Unit-, Integrations- und Sicherheitstests) | 166 von 166 bestanden |
+| `npm run build` | erfolgreich |
+| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 66 von 66 bestanden |
+| Paketierung (`npm run dist`), signierte Pakete, Updates | nicht geprüft / nicht vorhanden |
+
+Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG_REPORT.md](docs/BUG_REPORT.md)):
+
+- **HTTP-Basic-Auth:** Seiten mit Anmeldedialog (HTTP 401) zeigen eine Anmeldeleiste in der Werkzeugleiste des Tabs;
+  Abbrechen und erneuter Versuch funktionieren, eingebettete fremde Inhalte können keinen Dialog auslösen. Bei
+  unverschlüsselter Verbindung zeigt die Leiste einen Hinweis (der Test prüft die Kennzeichnung der Verbindung, nicht die
+  angezeigte Meldung). Geprüft mit einem E2E-Test gegen einen lokalen Testserver; gegen öffentliche Webseiten ist das
+  nicht getestet.
+- **Schutz ab dem ersten Start:** Filterlisten und kompilierte Filter werden mitgeliefert und vor dem ersten Fenster
+  geladen. Ohne sie werden Webanfragen angehalten, bis Filter bereitstehen, oder es wird ehrlich «nicht geschützt» angezeigt.
+- **Downloads:** Unfertige und unbestätigte Downloads werden beim Beenden und nach einem Absturz aufgeräumt; lässt Windows
+  eine Datei nicht löschen, werden die übrigen trotzdem aufgeräumt, die Sitzung wird gespeichert und der nächste Start
+  versucht es erneut.
+- **YouTube:** eigenes Kompatibilitätsmodul. Die Startverzögerung von 4,6 bis 12,8 s aus dem 0.1.0-Bericht war grösstenteils
+  ein Messfehler; der Vergleich (nicht angemeldet, ein Tag, Zwischenstand) steht in
+  [docs/YOUTUBE_TEST_REPORT.md](docs/YOUTUBE_TEST_REPORT.md). Dauerhafte Werbefreiheit wird nicht behauptet.
 
 ## Installation
 
@@ -49,14 +86,14 @@ Fertige Pakete (unsigniert) liegen nach dem Build in `release/`:
 
 ## Entwicklung
 
-Voraussetzungen: Node.js ab 22.13 und Git. Es wird kein C++-Compiler benötigt.
+Voraussetzungen: Node.js 26 (siehe `.nvmrc`) und Git. Es wird kein C++-Compiler benötigt.
 
 ```powershell
 npm ci
 npm start            # baut alles und startet den Browser
 npm run typecheck    # TypeScript im Strict Mode
-npm test             # 98 Unit-, Integrations- und Sicherheitstests
-npm run test:e2e     # 35 End-to-End-Tests im echten Browser gegen lokale Testseiten
+npm test             # Unit-, Integrations- und Sicherheitstests (0.1.0: 98, Branch v0.2.0-dev: 166)
+npm run test:e2e     # End-to-End-Tests im echten Browser gegen lokale Testseiten (0.1.0: 35, Branch v0.2.0-dev: 66)
 npm run test:live    # Kompatibilitätslauf gegen öffentliche Webseiten und YouTube (benötigt Internet)
 npm run dist         # Windows-Installer und portable Version
 ```
@@ -86,6 +123,7 @@ docs/                   Architektur, Datenschutz, Bedrohungsmodell, Testbericht,
 
 - [Architektur und Entscheidungen](docs/ARCHITECTURE.md)
 - [Sicherheit](SECURITY.md) und [Bedrohungsmodell](docs/THREAT_MODEL.md)
+- [Code-Signierung](CODE_SIGNING_POLICY.md) – geplant über SignPath, bisherige Versionen sind unsigniert
 - [Datenschutz und Netzwerkverbindungen](docs/PRIVACY.md)
 - [Testbericht mit Messwerten](docs/TEST_REPORT.md)
 - [Build und Release](docs/BUILD.md)
@@ -94,6 +132,8 @@ docs/                   Architektur, Datenschutz, Bedrohungsmodell, Testbericht,
 
 ## Lizenz
 
-Die Projektlizenz ist **noch nicht festgelegt**. Die Entscheidung hängt von den eingebundenen Komponenten ab
-(Filterengine unter MPL-2.0, Scriptlets und mehrere Filterlisten unter GPL-3.0); die Abwägung steht in
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Bis dahin gilt: alle Rechte vorbehalten.
+OpenNull ist freie Software unter der **GNU General Public License, Version 3 oder neuer** (`GPL-3.0-or-later`),
+Volltext in [LICENSE](LICENSE). Jeder darf das Programm nutzen, untersuchen, verändern und weitergeben, auch
+verändert – aber weitergegebene Fassungen müssen ebenfalls mit Quellcode unter dieser Lizenz erscheinen.
+Gewählt am 8. Dezember 2026, weil das Programm die Scriptlets von uBlock Origin (GPL-3.0-or-later) mitliefert.
+Mitgelieferte Komponenten anderer Herausgeber behalten ihre eigenen Lizenzen: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

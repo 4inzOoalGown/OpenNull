@@ -3,7 +3,7 @@
 ## Voraussetzungen
 
 - Windows 10/11 x64 (einzige bisher getestete Plattform)
-- Node.js ab 22.13 mit npm (entwickelt mit Node 26.14, npm 11.21)
+- Node.js 26 mit npm (siehe `.nvmrc`; entwickelt mit Node 26.14, npm 11.21). Mit Node 22 stürzt das Herunterladen der Filterlisten in Nodes eigener fetch-Implementierung ab (GitHub-Lauf vom 8. Dezember 2026).
 - Git
 - **Kein** C++-Compiler, kein Python, kein Rust: Die Anwendung enthält keine nativen Module.
 

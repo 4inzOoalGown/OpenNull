@@ -2,13 +2,14 @@
   "name": "opennull-monorepo",
   "private": true,
   "version": "0.1.0",
+  "license": "GPL-3.0-or-later",
   "description": "OpenNull - ad-free privacy browser (Chromium/Electron)",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "engines": {
-    "node": ">=22.13"
+    "node": ">=26"
   },
   "scripts": {
     "build": "node scripts/build.mjs",

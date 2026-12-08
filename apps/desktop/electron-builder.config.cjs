@@ -12,7 +12,17 @@ module.exports = {
   productName: pkg.productName,
   copyright: 'OpenNull contributors',
   directories: { output: '../../release', buildResources: 'build' },
-  files: ['dist/main/**', 'dist/preload/**', 'dist/renderer/**', 'package.json', '!**/*.map'],
+  // dist/assets holds the verified scriptlet library and the baseline manifest; both must sit inside the
+  // archive (covered by its integrity check) – src/main/paths.ts looks for them there.
+  files: ['dist/main/**', 'dist/preload/**', 'dist/renderer/**', 'dist/assets/**', 'package.json', '!**/*.map'],
+  // The filter baseline's data (lists and compiled engines, verified against the manifest) is too large for the
+  // archive: <install dir>/resources/baseline. Without it the browser has no protection until lists are downloaded.
+  extraResources: [
+    { from: 'baseline', to: 'baseline', filter: ['manifest.json', 'engine-*.bin', 'lists/*.txt.gz'] },
+    // GPL-3.0 section 4 and the licences of the shipped components: the texts travel with every package.
+    { from: '../../LICENSE', to: 'licenses/LICENSE.txt' },
+    { from: '../../THIRD_PARTY_NOTICES.md', to: 'licenses/THIRD_PARTY_NOTICES.md' },
+  ],
   asar: true,
   compression: 'normal',
   npmRebuild: false,

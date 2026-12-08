@@ -45,5 +45,5 @@ Nicht öffentlich melden – siehe [SECURITY.md](SECURITY.md).
 
 ## Lizenz der Beiträge
 
-Die Projektlizenz steht noch nicht fest (siehe [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). Bis dahin werden
-externe Beiträge nur nach Absprache angenommen, damit eine spätere Lizenzwahl nicht blockiert wird.
+Beiträge werden unter der Projektlizenz `GPL-3.0-or-later` aufgenommen (siehe [LICENSE](LICENSE)). Mit einem
+Pull Request bestätigst du, dass du den Beitrag unter dieser Lizenz weitergeben darfst.
