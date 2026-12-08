@@ -3,6 +3,13 @@
 Ein eigenständiger Desktop-Webbrowser auf Chromium-Basis mit fest eingebauter Werbe-, Tracker- und Pop-up-Blockierung.
 Es ist keine Erweiterung nötig, der Schutz ist ab dem ersten Start aktiv.
 
+> **Was OpenNull ist – und was nicht.** OpenNull ist ein Browser gegen Werbung und Tracking, mit besonderem Augenmerk
+> auf YouTube. Bekannte Sicherheitslücken schliessen wir so gut und so schnell wie möglich – aber kein Browser ist
+> 100 % sicher, auch dieser nicht. Werbeblockierung ist ein Wettlauf: Ändert eine Webseite wie YouTube etwas, kann
+> Werbung zeitweise wieder durchkommen, bis die Filter nachziehen. OpenNull ist ein kostenloses Freizeitprojekt und wird
+> ohne jede Garantie weitergegeben (siehe [LICENSE](LICENSE), Abschnitte 15 und 16). Sicherheitslücken bitte vertraulich
+> melden: [SECURITY.md](SECURITY.md).
+
 > **Veröffentlichte Version: 0.1.0 (8. Dezember 2026).** Die Abschnitte «Was funktioniert», «Bekannte Einschränkungen»
 > und «Installation» beschreiben diese Version. Der Browser startet, zeigt Webseiten an, blockiert nachweislich Werbung und
 > Pop-ups und bestand bei der Veröffentlichung 133 automatisierte Tests. Er ist **noch nicht für den produktiven
