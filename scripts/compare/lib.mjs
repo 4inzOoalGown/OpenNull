@@ -113,6 +113,26 @@ export function keepOnTop(pids, on = true) {
   }
 }
 
+/**
+ * Gives the top-level windows of a browser instance exactly the same position and outer size.
+ * Command-line size options are not honoured the same way by every browser (this browser has none),
+ * and the player picks its resolution from its size – so this is set from outside for all of them.
+ */
+export function setWindowBounds(pids, [x, y, width, height]) {
+  if (pids.length === 0) return;
+  try {
+    powershell(
+      `Add-Type @'
+using System;using System.Runtime.InteropServices;
+public class Bounds { [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c); }
+'@; ` +
+        `foreach ($id in ${pids.join(',')}) { $p = Get-Process -Id $id -ErrorAction SilentlyContinue; if ($p -and $p.MainWindowHandle -ne [IntPtr]::Zero) { [void][Bounds]::ShowWindow($p.MainWindowHandle, 9); [void][Bounds]::SetWindowPos($p.MainWindowHandle, [IntPtr]::Zero, ${x}, ${y}, ${width}, ${height}, 0x0014) } }`,
+    );
+  } catch {
+    /* reported by the inner size check of the caller */
+  }
+}
+
 export function killProfile(profileDir) {
   try {
     const needle = profileDir.replace(/'/g, "''");
@@ -329,6 +349,20 @@ const FIREFOX_PREFS = {
 export async function launch(spec, options = {}) {
   if (!existsSync(spec.exe)) throw new Error(`${spec.label}: executable not found at ${spec.exe}`);
   const profileDir = options.profileDir ?? mkdtempSync(join(tmpdir(), 'cmp-'));
+  const removeProfile = !options.profileDir;
+  try {
+    return await launchInto(spec, { ...options, profileDir, removeProfile });
+  } catch (error) {
+    // A launch that fails halfway must not leave a running browser behind (it would distort every later measurement).
+    killProfile(profileDir);
+    await sleep(1200);
+    if (removeProfile) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    throw error;
+  }
+}
+
+async function launchInto(spec, options) {
+  const profileDir = options.profileDir;
   const port = await freePort();
   const size = options.size ?? [1600, 1000];
   let child;
@@ -408,6 +442,12 @@ export async function launch(spec, options = {}) {
     version: page.browserVersion,
     stats: () => processStats(profileDir),
     onTop: (on = true) => keepOnTop(processStats(profileDir).processes.map((p) => p.pid), on),
+    /** Same outer window size for every browser; returns the page's inner size afterwards. */
+    async normalizeSize(bounds = [40, 40, 1600, 1000]) {
+      setWindowBounds(processStats(profileDir).processes.map((p) => p.pid), bounds);
+      await sleep(800);
+      return page.evaluate('({ innerWidth, innerHeight, devicePixelRatio })').catch(() => null);
+    },
     async close() {
       connection?.close();
       try {
@@ -417,7 +457,7 @@ export async function launch(spec, options = {}) {
       }
       killProfile(profileDir);
       await sleep(1200);
-      if (!options.profileDir) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+      if (options.removeProfile) rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
     },
   });
   return handle;

@@ -117,7 +117,7 @@ describe('autoplay exception', () => {
 });
 
 describe('settings patches', () => {
-  it('SEC-002 ignores names that only exist on the prototype chain', async () => {
+  it('SEC-004 ignores names that only exist on the prototype chain', async () => {
     const { applySettingsPatch, DEFAULT_SETTINGS } = await import('@browser/shared');
     const assign = Object.assign;
     const keys = Object.keys;

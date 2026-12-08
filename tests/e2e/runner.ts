@@ -953,7 +953,7 @@ async function runRegressionTests(site: (path: string) => string): Promise<void>
     closeExtraTabs();
   });
 
-  await test('BUG-009 private windows leave no traces in memory after they are closed', async () => {
+  await test('SEC-005 private windows leave no traces in memory after they are closed', async () => {
     const privateWindow = services.windows.createWindow({ isPrivate: true, urls: [site('/icon.html')] });
     const ptab = privateWindow.tabs[0]!;
     await settle(ptab);
@@ -1109,7 +1109,7 @@ async function runRegressionTests(site: (path: string) => string): Promise<void>
     closeExtraTabs();
   });
 
-  await test('BUG-010 background tabs are hidden for the page, the visible tab is not', async () => {
+  await test('TEST-001 background tabs are hidden for the page, the visible tab is not', async () => {
     const first = await openTab(site('/'));
     const second = await openTab(site('/second.html'));
     await sleep(300);

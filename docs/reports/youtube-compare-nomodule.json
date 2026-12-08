@@ -1,0 +1,522 @@
+{
+  "date": "2026-12-08T10:30:57.770Z",
+  "label": "OpenNull 0.2.0-dev without YouTube module (filter lists only)",
+  "machine": "AMD Ryzen 7 7800X3D 8-Core Processor; NVIDIA GeForce RTX 5090; 47 GB RAM; Microsoft Windows 11 Pro; 240 Hz",
+  "method": "Fresh temporary profile per browser, visible window kept above other windows, not signed in, audio muted. Times are milliseconds from navigation start of the watch page (performance.now). First frame:  the first frame of the requested video while no ad is marked in the player. Effective start: the moment three seconds of the video had played, minus those three seconds (a first frame followed by buffering does not count as started).",
+  "browsers": {
+    "opennull": {
+      "label": "OpenNull (development build of this source tree)",
+      "settings": {
+        "youtube": {
+          "module": false
+        }
+      },
+      "version": "Chrome/156.0.8078.129",
+      "consent": "dialog",
+      "viewport": {
+        "innerWidth": 1586,
+        "innerHeight": 911,
+        "devicePixelRatio": 1.5
+      },
+      "preroll": [
+        {
+          "videoId": "kJQP7kiw5Fk",
+          "run": 1,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 298,
+            "dropped": 4
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 3759
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 2249,
+          "contentAfterMs": 4085,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 4036,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.2,
+          "videoHeight": 608,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "9bZkp7q19f0",
+          "run": 1,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 305,
+            "dropped": 0
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 9122
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1057,
+          "contentAfterMs": 2557,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2547,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.5,
+          "videoHeight": 480,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "JGwWNGJdvx8",
+          "run": 1,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 305,
+            "dropped": 4
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 3025
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1300,
+          "contentAfterMs": 2488,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2438,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.5,
+          "videoHeight": 720,
+          "adElements": 0,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "OPf0YbXqDm0",
+          "run": 1,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 295,
+            "dropped": 0
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 2332
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1186,
+          "contentAfterMs": 2630,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2579,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.1,
+          "videoHeight": 480,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "kJQP7kiw5Fk",
+          "run": 2,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 303,
+            "dropped": 3
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 3759
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1274,
+          "contentAfterMs": 2342,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2292,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.4,
+          "videoHeight": 608,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "9bZkp7q19f0",
+          "run": 2,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 293,
+            "dropped": 0
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 7467
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1252,
+          "contentAfterMs": 2727,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2668,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12,
+          "videoHeight": 480,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "JGwWNGJdvx8",
+          "run": 2,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 293,
+            "dropped": 0
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 3025
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1075,
+          "contentAfterMs": 2693,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2689,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12,
+          "videoHeight": 720,
+          "adElements": 0,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "OPf0YbXqDm0",
+          "run": 2,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 305,
+            "dropped": 3
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 2332
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1027,
+          "contentAfterMs": 2244,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2194,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.5,
+          "videoHeight": 480,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "kJQP7kiw5Fk",
+          "run": 3,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 293,
+            "dropped": 0
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 3392
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1045,
+          "contentAfterMs": 2671,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2610,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12,
+          "videoHeight": 608,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "9bZkp7q19f0",
+          "run": 3,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 302,
+            "dropped": 0
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 9122
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1191,
+          "contentAfterMs": 2875,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2783,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.4,
+          "videoHeight": 480,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "JGwWNGJdvx8",
+          "run": 3,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 304,
+            "dropped": 3
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 3025
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 1046,
+          "contentAfterMs": 2212,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 2162,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.4,
+          "videoHeight": 720,
+          "adElements": 2,
+          "visibleAdElements": 0
+        },
+        {
+          "videoId": "OPf0YbXqDm0",
+          "run": 3,
+          "startedByScript": false,
+          "playerError": null,
+          "frames": {
+            "total": 295,
+            "dropped": 4
+          },
+          "network": {
+            "category": 2,
+            "adMedia": {
+              "requests": 0,
+              "stopped": 0,
+              "bytes": 0,
+              "partial": 0,
+              "kB": 0
+            },
+            "adCalls": {
+              "requests": 1,
+              "stopped": 1
+            },
+            "callsReachedServer": 0,
+            "contentKB": 2332
+          },
+          "visible": "visible",
+          "hiddenSamples": 0,
+          "playerAfterMs": 802,
+          "contentAfterMs": 1870,
+          "firstAdAfterMs": null,
+          "effectiveStartMs": 1820,
+          "stalledMs": 0,
+          "adSeconds": 0,
+          "adEpisodes": 0,
+          "enforcementMessage": false,
+          "positionAtEnd": 12.1,
+          "videoHeight": 480,
+          "adElements": 2,
+          "visibleAdElements": 0
+        }
+      ],
+      "prerollSummary": {
+        "videos": 12,
+        "medianEffectiveStartMs": 2547,
+        "minEffectiveStartMs": 1820,
+        "maxEffectiveStartMs": 4036,
+        "medianFirstFrameMs": 2557,
+        "spreadMs": 538,
+        "networkCategories": {
+          "2": 12
+        },
+        "adMediaKB": 0,
+        "playerErrors": 0,
+        "enforcementMessages": 0,
+        "notStarted": 0,
+        "totalAdSeconds": 0,
+        "videosWithAds": 0
+      }
+    }
+  }
+}

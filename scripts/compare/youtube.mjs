@@ -23,6 +23,8 @@ const out = arg('--out', join('docs', 'reports', 'youtube-compare.json'));
 const catalog = browserCatalog(arg('--portable', join(tmpdir(), 'on-browsers')));
 const opennullEnv = Object.fromEntries((arg('--opennull-env', '') || '').split(',').filter(Boolean).map((kv) => kv.split('=')));
 const label = arg('--label', '');
+// Settings for this browser, applied through its own settings API before measuring (e.g. '{"youtube":{"module":false}}').
+const opennullSettings = arg('--opennull-settings', null);
 
 // Long-running, heavily monetised public videos (the same four as in the 0.1.0 report).
 const PREROLL_VIDEOS = ['kJQP7kiw5Fk', '9bZkp7q19f0', 'JGwWNGJdvx8', 'OPf0YbXqDm0'];
@@ -269,7 +271,8 @@ for (const id of browsers) {
   const entry = { label: spec.label };
   report.browsers[id] = entry;
   try {
-    browser = await launch(spec, { url: 'https://www.youtube.com/', env: id === 'opennull' ? opennullEnv : {} });
+    browser = await launch(spec, { url: 'https://www.youtube.com/', env: id === 'opennull' ? opennullEnv : {}, settingsPatch: id === 'opennull' && opennullSettings ? JSON.parse(opennullSettings) : undefined });
+    if (id === 'opennull' && opennullSettings) entry.settings = JSON.parse(opennullSettings);
     entry.version = browser.version;
     const { page } = browser;
     await page.addStartupScript(SAMPLER);
@@ -280,6 +283,8 @@ for (const id of browsers) {
     await sleep(warmup);
     if (await consentDialogOpen(page)) throw new Error('consent dialog still open – playback would stay paused');
     browser.onTop(true);
+    entry.viewport = await browser.normalizeSize();
+    console.log(`  viewport after normalising the window: ${JSON.stringify(entry.viewport)}`);
 
     const network = await page.recordNetwork().catch((e) => {
       entry.networkRecording = `not available: ${e.message}`;
