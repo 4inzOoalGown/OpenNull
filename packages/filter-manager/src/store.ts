@@ -146,6 +146,15 @@ export class FilterStore {
   writeEngine(kind: EngineKind, bytes: Uint8Array): void {
     this.atomicWrite(this.enginePath(kind), bytes);
   }
+  /** Forgets the compiled engines (damaged files): the next update cycle compiles them again from the lists. */
+  clearEngines(): void {
+    for (const kind of ENGINE_KINDS) rmSync(this.enginePath(kind), { force: true });
+    const meta = this.readMeta();
+    if (meta.engine) {
+      meta.engine = null;
+      this.writeMeta(meta);
+    }
+  }
   engineBytes(): number {
     let total = 0;
     for (const kind of ENGINE_KINDS) {

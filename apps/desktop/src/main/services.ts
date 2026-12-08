@@ -7,6 +7,7 @@ import type { PermissionService } from './permissions.js';
 import type { RequestPipeline } from './request-pipeline.js';
 import type { WebSessions } from './web-sessions.js';
 import type { WindowManager } from './window-manager.js';
+import type { YouTubeService } from './youtube-service.js';
 
 /** Composition root: every long-lived service, created once in main.ts. */
 export interface Services {
@@ -25,6 +26,7 @@ export interface Services {
   sessions: WebSessions;
   permissions: PermissionService;
   auth: AuthService;
+  youtube: YouTubeService;
   downloads: DownloadService;
   windows: WindowManager;
   /** Applies a new settings object and notifies every interested component. */

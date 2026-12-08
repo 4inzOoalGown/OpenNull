@@ -4,6 +4,7 @@ import { call, useEvent, useSettings } from '../api.js';
 import { Card, Section, Setting, ToggleSetting } from '../components.js';
 import { formatDateTime, formatNumber, useLanguage, useT } from '../i18n.js';
 import { LevelSelector } from './SettingsProtection.js';
+import { YouTubeModuleSection } from './YouTubeModule.js';
 
 const COUNT_KEYS = ['ads', 'trackers', 'popups', 'dangerous', 'httpsUpgrades', 'paramsStripped'] as const;
 
@@ -111,8 +112,21 @@ export function ProtectionPage() {
               {t('common.edit')}
             </button>
           </Setting>
+          <Setting
+            label={t(`prot.source.${status.source}`, { date: formatDateTime(status.baselineDate, lang) })}
+            desc={status.scriptlets ? t('prot.scriptlets', { tag: status.scriptlets.uboTag, count: status.scriptlets.count, hash: status.scriptlets.sha256.slice(0, 12) }) : <span style={{ color: 'var(--c-danger)' }}>{t('prot.scriptlets.off')}</span>}
+          />
+          {status.baselineDate !== null && (
+            <Setting label={t('prot.resetBaseline')} desc={t('prot.resetBaseline.desc')}>
+              <button className="btn" disabled={status.updating} onClick={() => void call('adblock.resetToBaseline', null)}>
+                {t('prot.resetBaseline')}
+              </button>
+            </Setting>
+          )}
         </Card>
       </Section>
+
+      <YouTubeModuleSection settings={settings} patch={patch} />
 
       <Section title={t('prot.sites')} hint={t('prot.sites.desc')}>
         <Card>

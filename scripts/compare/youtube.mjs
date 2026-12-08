@@ -83,7 +83,59 @@ async function openVideo(page, url, settleMs) {
   return nudged;
 }
 
-async function preroll(page, videoId, run) {
+/**
+ * What happened to advertising on the network during one video.
+ *
+ * Advertising video data is recognised by what distinguishes it in the unprotected reference run:
+ * a "ctier" parameter on video data requests, or a plain GET for video data whose expiry lies years
+ * ahead (the content stream uses POST and expires within hours). Advertising calls are the known
+ * ad endpoints. Categories follow the test plan:
+ *   1 no advertising request made · 2 requested, stopped before any data · 3 partly downloaded
+ *   4 downloaded, not shown · 5 shown · 6 cannot be told apart from content
+ */
+function classifyNetwork(requests, adSeconds) {
+  const now = Date.now() / 1000;
+  const media = { requests: 0, stopped: 0, bytes: 0, partial: 0 };
+  const calls = { requests: 0, stopped: 0 };
+  let contentBytes = 0;
+  for (const r of requests) {
+    let u;
+    try {
+      u = new URL(r.url);
+    } catch {
+      continue;
+    }
+    const stopped = r.blocked !== null || (r.failed !== null && !r.bytes);
+    if (u.pathname.endsWith('/videoplayback')) {
+      const expire = Number(u.searchParams.get('expire') ?? 0);
+      const isAd = u.searchParams.has('ctier') || (r.method === 'GET' && expire > now + 365 * 86400);
+      if (!isAd) {
+        contentBytes += r.bytes || 0;
+        continue;
+      }
+      media.requests++;
+      if (stopped) media.stopped++;
+      else {
+        media.bytes += r.bytes || 0;
+        if (r.failed) media.partial++;
+      }
+    } else if (/(^|\.)doubleclick\.net$|(^|\.)googleadservices\.com$|(^|\.)googlesyndication\.com$|^imasdk\.googleapis\.com$/.test(u.hostname) || (/(^|\.)youtube\.com$/.test(u.hostname) && /^\/(pagead\/|api\/stats\/ads|youtubei\/v1\/player\/ad_break|get_midroll_info|ptracking)/.test(u.pathname))) {
+      calls.requests++;
+      if (stopped) calls.stopped++;
+    }
+  }
+  let category;
+  if (adSeconds > 0) category = 5;
+  else if (media.requests === 0 && calls.requests === 0) category = 1;
+  else if (media.bytes === 0 && media.requests === media.stopped && calls.requests === calls.stopped) category = 2;
+  else if (media.bytes > 0 && media.partial > 0) category = 3;
+  else if (media.bytes > 0) category = 4;
+  else category = 2; // advertising calls went out, no advertising media was fetched
+  return { category, adMedia: { ...media, kB: Math.round(media.bytes / 1024) }, adCalls: calls, callsReachedServer: calls.requests - calls.stopped, contentKB: Math.round(contentBytes / 1024) };
+}
+
+async function preroll(page, videoId, run, network) {
+  const networkStart = network ? network().length : 0;
   const nudged = await openVideo(page, `https://www.youtube.com/watch?v=${videoId}`, 45_000);
   // Keep watching until 12 s of content have played or the time is up, so skipped/blocked ads cannot hide later.
   const end = Date.now() + 25_000;
@@ -93,8 +145,11 @@ async function preroll(page, videoId, run) {
     m = await read(page).catch(() => m);
   }
   const ads = await pageAds(page).catch(() => ({}));
+  const playerError = await page.evaluate(`(() => { const e = document.querySelector('.ytp-error-content-wrap'); return e && e.getBoundingClientRect().height > 0 ? (e.innerText || 'error').slice(0, 120) : null; })()`).catch(() => null);
+  const quality = await page.evaluate(`(() => { const v = document.querySelector('#movie_player video'); const q = v && v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null; return q ? { total: q.totalVideoFrames, dropped: q.droppedVideoFrames } : null; })()`).catch(() => null);
   return {
-    videoId, run, startedByScript: nudged, visible: m?.visible, hiddenSamples: m?.hiddenSamples ?? null,
+    videoId, run, startedByScript: nudged, playerError, frames: quality,
+    network: network ? classifyNetwork(network().slice(networkStart), m ? m.adMs / 1000 : 0) : null, visible: m?.visible, hiddenSamples: m?.hiddenSamples ?? null,
     playerAfterMs: m?.firstPlayerAt ?? null, contentAfterMs: m?.firstContentAt ?? null, firstAdAfterMs: m?.firstAdAt ?? null,
     // Start delay as a viewer experiences it: when three seconds had played, minus those three seconds.
     effectiveStartMs: m?.reached3sAt != null ? m.reached3sAt - 3000 : null, stalledMs: m?.stalledMs ?? null,
@@ -190,9 +245,7 @@ async function features(page) {
     .catch(() => null);
   await sleep(6000);
   if (result.subtitles) result.subtitles.captionVisible = await page.evaluate(`!!document.querySelector('.ytp-caption-segment, .captions-text')`).catch(() => null);
-  // Full screen through a real key press.
-  await page.click(400, 300).catch(() => null);
-  await sleep(500);
+  // Full screen through a real key press (no click before it: a click on the player would pause it).
   await page.pressKey('f', 'KeyF', 70);
   await sleep(2500);
   const full = await page.evaluate(`({ element: !!document.fullscreenElement, playing: (() => { const v = document.querySelector('#movie_player video'); return !!v && !v.paused; })(), innerHeight: window.innerHeight, screenHeight: screen.height })`).catch(() => null);
@@ -228,18 +281,26 @@ for (const id of browsers) {
     if (await consentDialogOpen(page)) throw new Error('consent dialog still open – playback would stay paused');
     browser.onTop(true);
 
+    const network = await page.recordNetwork().catch((e) => {
+      entry.networkRecording = `not available: ${e.message}`;
+      return null;
+    });
     if (scenarios.has('preroll')) {
       entry.preroll = [];
       for (let run = 1; run <= runs; run++) {
         for (const videoId of PREROLL_VIDEOS) {
-          const r = await preroll(page, videoId, run);
+          const r = await preroll(page, videoId, run, network);
           entry.preroll.push(r);
-          console.log(`  pre-roll ${videoId} #${run}: first frame ${r.contentAfterMs} ms, playing since ${r.effectiveStartMs} ms, stalled ${r.stalledMs} ms, ads ${r.adSeconds} s, visible ad elements ${r.visibleAdElements}${r.startedByScript ? ' (started by script)' : ''}${r.enforcementMessage ? ' ENFORCEMENT MESSAGE' : ''}`);
+          console.log(`  pre-roll ${videoId} #${run}: first frame ${r.contentAfterMs} ms, playing since ${r.effectiveStartMs} ms, stalled ${r.stalledMs} ms, network category ${r.network?.category ?? '?'} (ad media ${r.network?.adMedia.requests ?? '?'} req / ${r.network?.adMedia.kB ?? '?'} kB, ad calls reaching server ${r.network?.callsReachedServer ?? '?'}), ads ${r.adSeconds} s, visible ad elements ${r.visibleAdElements}${r.startedByScript ? ' (started by script)' : ''}${r.enforcementMessage ? ' ENFORCEMENT MESSAGE' : ''}`);
         }
       }
       const times = entry.preroll.map((r) => r.effectiveStartMs);
       entry.prerollSummary = {
         videos: entry.preroll.length, medianEffectiveStartMs: median(times), minEffectiveStartMs: Math.min(...times.filter((t) => t !== null)), maxEffectiveStartMs: Math.max(...times.filter((t) => t !== null)), medianFirstFrameMs: median(entry.preroll.map((r) => r.contentAfterMs)),
+        spreadMs: (() => { const v = times.filter((t) => t !== null); if (v.length < 2) return null; const mean = v.reduce((a, b) => a + b, 0) / v.length; return Math.round(Math.sqrt(v.reduce((a, b) => a + (b - mean) ** 2, 0) / (v.length - 1))); })(),
+        networkCategories: entry.preroll.reduce((acc, r) => { const c = r.network?.category ?? 'unknown'; acc[c] = (acc[c] ?? 0) + 1; return acc; }, {}),
+        adMediaKB: entry.preroll.reduce((a, r) => a + (r.network?.adMedia.kB ?? 0), 0),
+        playerErrors: entry.preroll.filter((r) => r.playerError).length, enforcementMessages: entry.preroll.filter((r) => r.enforcementMessage).length,
         notStarted: times.filter((t) => t === null).length, totalAdSeconds: Math.round(entry.preroll.reduce((a, r) => a + (r.adSeconds ?? 0), 0) * 10) / 10, videosWithAds: entry.preroll.filter((r) => (r.adSeconds ?? 0) > 0).length,
       };
       console.log(`  summary: ${JSON.stringify(entry.prerollSummary)}`);

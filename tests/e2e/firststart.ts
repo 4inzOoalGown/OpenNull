@@ -5,13 +5,18 @@
  *   FIRSTSTART_MODE=baseline  shipped filter baseline, list servers unreachable
  *   FIRSTSTART_MODE=gate      no baseline, list servers slow: requests must wait, nothing loads unfiltered
  *   FIRSTSTART_MODE=timeout   no baseline, list servers unreachable: browser stays usable and reports "not protected"
+ *   FIRSTSTART_MODE=corrupt-cache     the profile's compiled engine is damaged: it is rebuilt, pages wait meanwhile
+ *   FIRSTSTART_MODE=corrupt-baseline  the shipped engine is damaged: refused, engines are built from the shipped lists
+ *   FIRSTSTART_MODE=hung-compiler     the compiler process never answers: pages are released after the timeout,
+ *                                     the compiler is stopped, the browser reports the problem and stays usable
  */
 import { app } from 'electron';
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { engineFactory } from '@browser/adblock-engine';
 import { FILTER_CATALOG, FilterListManager, FilterStore, compileEngines, createBaseline, loadScriptletLibrary, type CompileRequest, type FetchText } from '@browser/filter-manager';
+import { YOUTUBE_MODULE_LIST_ID, moduleRules } from '@browser/youtube-module';
 import { prepareApp, startBrowser } from '../../apps/desktop/src/main/bootstrap.js';
 import { PATHS } from '../../apps/desktop/src/main/paths.js';
 import type { Services } from '../../apps/desktop/src/main/services.js';
@@ -24,7 +29,12 @@ const profileDir = mkdtempSync(join(tmpdir(), `browser-first-${mode}-`));
 const LIST_IDS = ['easylist', 'easyprivacy', 'phishing'] as const;
 const LIST_KEYS = { easylist: 'ads', easyprivacy: 'privacy', phishing: 'security' } as const;
 const DEFS = FILTER_CATALOG.filter((d) => (LIST_IDS as readonly string[]).includes(d.id));
-const REQUEST: CompileRequest = { lists: DEFS.map((d) => ({ id: d.id, category: d.category })), customRules: '' };
+// The same request a browser with these three lists and default settings makes.
+const REQUEST: CompileRequest = {
+  lists: DEFS.map((d) => ({ id: d.id, category: d.category })),
+  customRules: '',
+  builtin: [{ id: YOUTUBE_MODULE_LIST_ID, text: moduleRules({ enabled: true, disabledPatches: [] }) }],
+};
 
 interface Result {
   name: string;
@@ -90,6 +100,18 @@ async function buildTestBaseline(): Promise<{ manifestPath: string; dataDir: str
   return { manifestPath: join(dataDir, 'manifest.json'), dataDir };
 }
 
+/** A profile as a previous run left it: lists and compiled engines on disk. */
+async function buildProfileCache(): Promise<FilterStore> {
+  const store = new FilterStore(join(profileDir, 'profile', 'filters'));
+  const fetchText: FetchText = async (url) => {
+    const def = DEFS.find((d) => d.url === url)!;
+    return { notModified: false, text: fixtures.lists[LIST_KEYS[def.id as keyof typeof LIST_KEYS]], etag: null };
+  };
+  await new FilterListManager(store, fetchText).updateAll(DEFS, { force: true, maxAgeHours: 0 });
+  compileEngines(store, REQUEST, engineFactory, loadScriptletLibrary(PATHS.scriptletLibrary));
+  return store;
+}
+
 async function main(): Promise<void> {
   mkdirSync(outDir, { recursive: true });
   fixtures = await startFixtures(profileDir);
@@ -105,14 +127,33 @@ async function main(): Promise<void> {
     if (!def) throw new Error(`unexpected url ${url}`);
     return { notModified: false, text: fixtures.lists[LIST_KEYS[def.id as keyof typeof LIST_KEYS]], etag: null };
   };
-  const baseline = mode === 'baseline' ? await buildTestBaseline() : null;
+  const baseline = mode === 'baseline' || mode === 'corrupt-baseline' ? await buildTestBaseline() : null;
+  if (mode === 'corrupt-baseline') {
+    const file = join(baseline!.dataDir, 'engine-content.bin');
+    const bytes = readFileSync(file);
+    bytes.fill(0x41, 40, 400);
+    writeFileSync(file, bytes);
+  }
+  let cacheStore: FilterStore | null = null;
+  if (mode === 'corrupt-cache') {
+    cacheStore = await buildProfileCache();
+    // Truncated file, as after a crash or a full disk while writing.
+    writeFileSync(cacheStore.enginePath('content'), readFileSync(cacheStore.enginePath('content')).subarray(0, 300));
+  }
+  let filterWorker: { path: string; timeoutMs: number } | undefined;
+  if (mode === 'hung-compiler') {
+    const path = join(profileDir, 'hung-worker.cjs');
+    writeFileSync(path, 'process.parentPort.on("message", () => { /* never answers */ }); setInterval(() => {}, 1000);');
+    filterWorker = { path, timeoutMs: 4000 };
+  }
 
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
   prepareApp({ userDataDir: join(profileDir, 'profile') });
   services = await startBrowser({
-    filterFetch: mode === 'gate' ? slow : offline,
+    filterFetch: mode === 'gate' || mode === 'hung-compiler' ? slow : offline,
     baseline,
-    readyTimeoutMs: mode === 'timeout' ? 1500 : 20_000,
+    filterWorker,
+    readyTimeoutMs: mode === 'timeout' || mode === 'hung-compiler' ? 1500 : 20_000,
     initialSettings: (defaults) => ({
       ...defaults,
       general: { ...defaults.general, restoreSession: false },
@@ -171,7 +212,8 @@ async function main(): Promise<void> {
       equal(services.adblock.engines, null, 'no engine right after start');
       fixtures.hits.length = 0;
       const { ms } = await loadAdsPage();
-      assert(ms >= 1300 && ms < 15_000, `page loaded after the timeout, not before and not never (${ms} ms)`);
+      // It is clear at once that no engine can be built (no list reachable, none cached), so pages are not held for the full timeout.
+      assert(ms < 5000, `page was released as soon as the failed update was known (${ms} ms)`);
       const status = services.adblock.status();
       equal(status.ready, false, 'status does not claim protection');
       equal(status.source, 'none', 'engine source');
@@ -181,6 +223,58 @@ async function main(): Promise<void> {
       const newTab = services.windows.windows[0]!.tabs[0]!;
       const text = await waitFor(() => newTab.webContents?.executeJavaScript('document.body.innerText') as Promise<string>, 'new-tab text');
       assert(/Filter|filter/.test(text), 'new-tab page mentions the filter state');
+    });
+  }
+
+  if (mode === 'corrupt-cache') {
+    await test('damaged engine cache: pages wait, the cache is rebuilt from the lists on disk, protection works', async () => {
+      equal(services.adblock.engines, null, 'the damaged cache was not loaded');
+      assert(services.adblock.mustWait(), 'requests wait');
+      fixtures.hits.length = 0;
+      const { tab } = await loadAdsPage();
+      assert(services.adblock.engines !== null, 'engine rebuilt');
+      assert(!fixtures.wasRequested('adnet', '/ad.js'), 'ad script was never requested');
+      equal(await js<unknown>(tab, 'window.adsEnabledSeen'), false, 'scriptlets work again');
+      await waitFor(() => !services.adblock.status().updating, 'update cycle finished');
+      const status = services.adblock.status();
+      equal([status.ready, status.source, status.lastError], [true, 'cache', null], 'healthy state without leftover error');
+      assert(statSync(cacheStore!.enginePath('content')).size > 300, 'engine file on disk is complete again');
+      equal(fetchCalls, 0, 'rebuilt from the lists on disk, no download was needed');
+    });
+  }
+
+  if (mode === 'corrupt-baseline') {
+    await test('damaged shipped engine: refused by the integrity check, engines are built from the shipped lists instead', async () => {
+      equal(services.adblock.engines, null, 'the damaged shipped engine was not loaded');
+      fixtures.hits.length = 0;
+      const { tab } = await loadAdsPage();
+      assert(services.adblock.engines !== null, 'engine built from the shipped lists');
+      assert(!fixtures.wasRequested('adnet', '/ad.js'), 'ad script was never requested');
+      equal(await js<string>(tab, `getComputedStyle(document.getElementById('banner')).display`), 'none', 'cosmetic filter applied');
+      await waitFor(() => !services.adblock.status().updating, 'update cycle finished');
+      equal(services.adblock.status().ready, true, 'ready');
+      assert(services.pipeline.heldRequests > 0, 'requests were held until then');
+    });
+  }
+
+  if (mode === 'hung-compiler') {
+    await test('compiler process hangs: pages are released after the timeout, the compiler is stopped, later updates are not blocked', async () => {
+      equal(services.adblock.engines, null, 'no engine');
+      fixtures.hits.length = 0;
+      const { ms } = await loadAdsPage();
+      assert(ms >= 1300 && ms < 12_000, `page loaded after the timeout, not before and not never (${ms} ms)`);
+      // The hanging compiler is stopped by its watchdog; the service is not stuck in "updating".
+      const status = await waitFor(() => (services.adblock.status().updating ? null : services.adblock.status()), 'compiler stopped', 20_000);
+      equal(status.ready, false, 'honest state');
+      assert(/did not answer|compiler/.test(status.lastError ?? ''), `the problem is reported (${status.lastError})`);
+      // A further update can run (it hangs again here, but it starts – nothing is deadlocked).
+      const again = services.adblock.refresh({ download: false, force: false });
+      assert(services.adblock.status().updating, 'a new update cycle started');
+      await again;
+      equal(services.adblock.status().updating, false, 'and ended');
+      // Pages keep loading meanwhile.
+      const second = await loadAdsPage();
+      assert(second.ms < 5000, `no waiting any more (${second.ms} ms)`);
     });
   }
 

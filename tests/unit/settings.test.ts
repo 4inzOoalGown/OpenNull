@@ -115,3 +115,23 @@ describe('autoplay exception', () => {
     expect(siteAllowsAutoplay('news.example', {})).toBe(false);
   });
 });
+
+describe('settings patches', () => {
+  it('SEC-002 ignores names that only exist on the prototype chain', async () => {
+    const { applySettingsPatch, DEFAULT_SETTINGS } = await import('@browser/shared');
+    const assign = Object.assign;
+    const keys = Object.keys;
+    const patched = applySettingsPatch(DEFAULT_SETTINGS, JSON.parse('{"constructor":{"assign":"broken","keys":"broken"},"__proto__":{"polluted":true},"toString":{"call":1},"tabs":{"hasOwnProperty":true,"blockAutoplay":false}}'));
+    expect(Object.assign).toBe(assign);
+    expect(Object.keys).toBe(keys);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(patched.tabs.blockAutoplay).toBe(false);
+    expect(Object.keys(patched)).toEqual(Object.keys(DEFAULT_SETTINGS));
+  });
+
+  it('accepts only plausible patch ids for the YouTube module', async () => {
+    const { applySettingsPatch, DEFAULT_SETTINGS } = await import('@browser/shared');
+    const patched = applySettingsPatch(DEFAULT_SETTINGS, { youtube: { disabledPatches: ['shorts-feed', '../x', 'A', 7, 'ad-requests', 'ad-requests'], diagnostics: 'yes', module: false } });
+    expect(patched.youtube).toEqual({ module: false, disabledPatches: ['ad-requests', 'shorts-feed'], diagnostics: false });
+  });
+});

@@ -42,6 +42,8 @@ export interface Settings {
   };
   popups: { enabled: boolean; blockAdTargets: boolean };
   sponsorblock: { enabled: boolean; categories: SponsorBlockCategory[] };
+  /** YouTube compatibility module: its patches can be switched off one by one; diagnostics are opt-in and stay local. */
+  youtube: { module: boolean; disabledPatches: string[]; diagnostics: boolean };
   security: { httpsFirst: boolean; blockDangerousSites: boolean; lookalikeWarning: boolean };
   permissions: { blockNotificationRequests: boolean };
   performance: { hardwareAcceleration: boolean };
@@ -86,6 +88,7 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   popups: { enabled: true, blockAdTargets: true },
   sponsorblock: { enabled: false, categories: ['sponsor'] },
+  youtube: { module: true, disabledPatches: [], diagnostics: false },
   security: { httpsFirst: true, blockDangerousSites: true, lookalikeWarning: true },
   permissions: { blockNotificationRequests: false },
   performance: { hardwareAcceleration: true },
@@ -187,6 +190,7 @@ export function sanitizeSettings(input: unknown): Settings {
       else if (path === 'adblock.customLists') result[section]![key] = sanitizeCustomLists(value);
       else if (path === 'adblock.enabledLists') result[section]![key] = sanitizeStringList(value) ?? fallback;
       else if (path === 'sponsorblock.categories') result[section]![key] = sanitizeStringList(value, SPONSORBLOCK_CATEGORIES) ?? fallback;
+      else if (path === 'youtube.disabledPatches') result[section]![key] = (sanitizeStringList(value, undefined, 50) ?? []).filter((id) => /^[a-z][a-z-]{1,40}$/.test(id)).sort();
       else result[section]![key] = sanitizeLeaf(path, fallback, value);
     }
   }
@@ -202,9 +206,10 @@ export function applySettingsPatch(current: Settings, patch: unknown): Settings 
   const merged = structuredClone(current) as unknown as Record<string, Record<string, unknown>>;
   if (typeof patch === 'object' && patch !== null) {
     for (const [section, values] of Object.entries(patch as Record<string, unknown>)) {
-      if (!(section in merged) || typeof values !== 'object' || values === null) continue;
+      // Own properties only: "constructor", "__proto__" and friends are not settings.
+      if (!Object.hasOwn(merged, section) || typeof values !== 'object' || values === null) continue;
       for (const [key, value] of Object.entries(values as Record<string, unknown>)) {
-        if (key in merged[section]!) merged[section]![key] = value;
+        if (Object.hasOwn(merged[section]!, key)) merged[section]![key] = value;
       }
     }
   }

@@ -240,6 +240,28 @@ class BidiPage {
   async addStartupScript(source) {
     await this.connection.send('script.addPreloadScript', { functionDeclaration: `() => { ${source} }`, contexts: [this.context] });
   }
+  /** Same result shape as CdpPage.recordNetwork. A request the browser (or an extension) stopped shows up as failed. */
+  async recordNetwork() {
+    const requests = new Map();
+    this.connection.listeners.push((message) => {
+      if (message.type !== 'event' || !message.method?.startsWith('network.')) return;
+      const p = message.params;
+      if (p.context !== this.context) return;
+      const id = p.request?.request;
+      if (message.method === 'network.beforeRequestSent') requests.set(id, { url: p.request.url, method: p.request.method, type: p.request.destination || p.request.initiatorType || 'other', status: null, bytes: 0, blocked: null, failed: null, at: p.timestamp });
+      const entry = requests.get(id);
+      if (!entry) return;
+      if (message.method === 'network.responseCompleted') {
+        entry.status = p.response.status;
+        entry.bytes = p.response.bytesReceived ?? 0;
+      } else if (message.method === 'network.fetchError') {
+        entry.failed = p.errorText;
+        entry.blocked = /BLOCKED|ABORT|CANCEL/i.test(p.errorText ?? '') ? 'client' : null;
+      }
+    });
+    await this.connection.send('session.subscribe', { events: ['network.beforeRequestSent', 'network.responseCompleted', 'network.fetchError'], contexts: [this.context] });
+    return () => [...requests.values()];
+  }
   async navigate(url) {
     await this.connection.send('browsingContext.navigate', { context: this.context, url, wait: 'none' });
   }
@@ -267,6 +289,10 @@ export function browserCatalog(portableDir) {
   const electron = electronBinary();
   return {
     opennull: { label: 'OpenNull (development build of this source tree)', kind: 'cdp', exe: electron, appArgs: [join(root, 'apps', 'desktop')], opennull: true },
+    // The released 0.1.0 (installed silently into a temp folder) as "previous filter engine" reference.
+    // It blocks autoplay everywhere and applies that setting only to new tabs, so the measurement
+    // switches the setting off and opens the page in a new tab.
+    opennull010: { label: 'OpenNull 0.1.0 (released build, previous engine and scriptlet library)', kind: 'cdp', exe: join(tmpdir(), 'on-v010', 'OpenNull.exe'), opennull: true, legacy: true },
     edge: { label: 'Microsoft Edge', kind: 'cdp', exe: EDGE },
     brave: { label: 'Brave', kind: 'cdp', exe: join(portableDir, 'brave', 'brave.exe') },
     firefox: { label: 'Firefox + uBlock Origin', kind: 'bidi', exe: join(portableDir, 'firefox', 'core', 'firefox.exe'), extension: join(portableDir, 'dl', 'ublock.xpi') },
@@ -330,22 +356,31 @@ export async function launch(spec, options = {}) {
     });
     const version = await waitFor(() => fetch(`http://127.0.0.1:${port}/json/version`).then((r) => r.json()), `${spec.label} debugging port`, 40_000, 200);
     connection = await new Connection(version.webSocketDebuggerUrl).open();
-    if (spec.opennull && options.settingsPatch) {
+    let preferNewTarget = null;
+    const settingsPatch = spec.legacy ? { tabs: { blockAutoplay: false }, ...(options.settingsPatch ?? {}) } : options.settingsPatch;
+    if (spec.opennull && settingsPatch) {
       // This browser's settings are changed the way its own settings page does it: through the toolbar's API.
       const toolbar = await waitFor(async () => {
         const { targetInfos } = await connection.send('Target.getTargets');
         return targetInfos.find((t) => t.url.startsWith('opennull://chrome'));
       }, 'toolbar target', 20_000, 200);
       const { sessionId: toolbarSession } = await connection.send('Target.attachToTarget', { targetId: toolbar.targetId, flatten: true });
-      const result = await connection.send('Runtime.evaluate', { expression: `window.browser.invoke('settings.patch', ${JSON.stringify(options.settingsPatch)}).then(() => 'ok')`, awaitPromise: true, returnByValue: true }, { sessionId: toolbarSession });
+      // The toolbar document may still be loading; its bridge exists from its first script on.
+      await waitFor(async () => (await connection.send('Runtime.evaluate', { expression: `typeof window.browser === 'object' && typeof window.browser.invoke === 'function'`, returnByValue: true }, { sessionId: toolbarSession })).result?.value === true, 'toolbar bridge', 20_000, 200);
+      const result = await connection.send('Runtime.evaluate', { expression: `window.browser.invoke('settings.patch', ${JSON.stringify(settingsPatch)}).then(() => 'ok')`, awaitPromise: true, returnByValue: true }, { sessionId: toolbarSession });
       if (result.result?.value !== 'ok') throw new Error(`settings patch failed: ${JSON.stringify(result.exceptionDetails ?? result.result)}`);
+      if (spec.legacy) {
+        const before = new Set((await connection.send('Target.getTargets')).targetInfos.map((t) => t.targetId));
+        await connection.send('Runtime.evaluate', { expression: `window.browser.invoke('tabs.create', { url: ${JSON.stringify(options.url ?? 'https://example.com/')} }).then(() => 'ok')`, awaitPromise: true, returnByValue: true }, { sessionId: toolbarSession });
+        preferNewTarget = before;
+      }
       await connection.send('Target.detachFromTarget', { sessionId: toolbarSession });
       await sleep(1500);
     }
     const wanted = new URL(options.url ?? 'https://example.com/').hostname;
     const target = await waitFor(async () => {
       const { targetInfos } = await connection.send('Target.getTargets');
-      return targetInfos.find((t) => t.type === 'page' && /^https?:/.test(t.url) && (new URL(t.url).hostname.endsWith(wanted.replace(/^www\./, '')) || t.url.includes('consent.')));
+      return targetInfos.find((t) => t.type === 'page' && /^https?:/.test(t.url) && (!preferNewTarget || !preferNewTarget.has(t.targetId)) && (new URL(t.url).hostname.endsWith(wanted.replace(/^www\./, '')) || t.url.includes('consent.')));
     }, `${spec.label} page target`, 40_000, 200);
     const { sessionId } = await connection.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
     page = new CdpPage(connection, sessionId);

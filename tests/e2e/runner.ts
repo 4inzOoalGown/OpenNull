@@ -1029,6 +1029,86 @@ async function runRegressionTests(site: (path: string) => string): Promise<void>
     closeExtraTabs();
   });
 
+  await test('YouTube module: ad placements never reach the player, ad requests never leave, content plays, patches report healthy', async () => {
+    const watch = fixtures.url('yt', '/watch?v=abcdefghijk');
+    const s = services.settings.get();
+    services.updateSettings({ ...s, security: { ...s.security, httpsFirst: false }, youtube: { module: true, disabledPatches: [], diagnostics: true } });
+    await waitFor(() => !services.adblock.status().updating, 'engine with module rules');
+    services.youtube.clearReports();
+    // The real site is on the built-in list of media platforms; the stand-in gets the same right explicitly.
+    services.siteSettings.set('yt.localhost', { autoplay: true });
+    fixtures.hits.length = 0;
+    const tab = await openTab(watch);
+    const consoleErrors: string[] = [];
+    tab.webContents?.on('console-message', (event) => {
+      if (event.level === 'error') consoleErrors.push(event.message.slice(0, 200));
+    });
+    const fake = await waitFor(() => js<Record<string, unknown>>(tab, 'window.fake').then((f) => (f && f.api !== 'pending' && f.adEndpoint !== 'pending' && f.adVideo !== 'pending' && f.contentVideo !== 'pending' ? f : null)), 'page finished its requests').catch(
+      async (error: Error) => {
+        const state = await js<unknown>(tab, `({ href: location.href, fake: window.fake ?? null, title: document.title })`).catch((e: Error) => e.message);
+        throw new Error(`${error.message}; page: ${JSON.stringify(state)}; interstitial: ${tab.interstitial?.info.kind ?? "none"} ${tab.interstitial?.info.detail ?? ""} ${tab.interstitial?.info.url ?? ""}; console: ${JSON.stringify(consoleErrors.slice(0, 4))}`);
+      },
+    );
+    equal(fake.sawAds, false, 'the player found no ad placements in its data');
+    equal(fake.api, 'streamingData', 'ad keys were removed from the player API response, the rest is intact');
+    equal([fake.adEndpoint, fake.adVideo, fake.contentVideo], ['blocked', 'blocked', 'loaded'], 'ad endpoint and ad video blocked, content video loaded');
+    assert(!fixtures.wasRequested('yt', '/pagead/'), 'ad endpoint never reached the server');
+    equal(fixtures.hits.filter((h) => h.includes('.gv/videoplayback')).length, 1, 'exactly one video data request reached the server (the content one)');
+    assert(!fixtures.wasRequested('yt', '/ad.wav'), 'the ad clip was never requested');
+    await waitFor(() => js<number>(tab, `document.getElementById('v').currentTime`).then((t) => t > 0.4), 'content is playing');
+    equal(await js<boolean>(tab, `document.getElementById('movie_player').classList.contains('ad-showing')`), false, 'no ad state in the player');
+
+    const status = await waitFor(() => {
+      const current = services.youtube.status();
+      return current.patches.find((p) => p.id === 'initial-player-response')!.passes > 0 ? current : null;
+    }, 'probe received');
+    equal(status.clientVersion, '2.20261206.00.00', 'client version read from the page');
+    for (const id of ['initial-player-response', 'player-api-response', 'ad-requests', 'fallback-skip', 'playback-watch']) equal(status.patches.find((p) => p.id === id)!.state, 'active', `${id} active`);
+    equal(status.patches.find((p) => p.id === 'initial-player-response')!.compatibility, 'verified', 'verified version');
+
+    // Moving on to another video closes the observation (the real site announces it with this event).
+    await sleep(900);
+    await js(tab, `document.dispatchEvent(new Event('yt-navigate-start'))`);
+    const report = await waitFor(() => services.youtube.status().reports[0], 'playback report');
+    equal([report.videoId, report.surface, report.adShownMs, report.adsSkipped, report.enforcementMessage, report.playerError], ['abcdefghijk', 'watch', 0, 0, false, null], 'report');
+    assert(report.firstFrameAt !== null && report.firstFrameAt < 5000 && report.playedSeconds > 0.3, `content started (${report.firstFrameAt} ms, ${report.playedSeconds} s played)`);
+    equal(services.youtube.status().totals, { pages: 1, adsReachedPlayer: 0, enforcementMessages: 0, playerErrors: 0 }, 'session totals');
+    closeExtraTabs();
+  });
+
+  await test('YouTube module: with the preventive patch switched off the ad reaches the player, is skipped as last resort and is reported honestly', async () => {
+    const watch = fixtures.url('yt', '/watch?v=abcdefghijk');
+    const s = services.settings.get();
+    services.updateSettings({ ...s, youtube: { module: true, disabledPatches: ['initial-player-response'], diagnostics: true } });
+    await waitFor(() => !services.adblock.status().updating, 'engine without the patch');
+    await sleep(200);
+    services.youtube.clearReports();
+    const tab = await openTab(watch);
+    equal(await js<boolean>(tab, 'window.fake.sawAds'), true, 'without the patch the player sees the ad placements');
+    await waitFor(() => js<boolean>(tab, `!document.getElementById('movie_player').classList.contains('ad-showing') && document.getElementById('v').currentTime > 0.3`), 'ad skipped, content playing');
+    assert((await js<number>(tab, 'window.fake.adPlayed')) < 1.5, `the ad clip did not play through (ran ${await js<number>(tab, "window.fake.adPlayed")} s of its 3 s; skips counted ${tab.counts.ads}; ${JSON.stringify(await js<unknown>(tab, "({ muted: document.getElementById(\"v\").muted, dur: document.getElementById(\"v\").duration, src: document.getElementById(\"v\").currentSrc.slice(-12) })"))})`);
+    assert(tab.counts.ads > 0, 'counted for the page');
+    await sleep(500);
+    await js(tab, `document.dispatchEvent(new Event('yt-navigate-start'))`);
+    const report = await waitFor(() => services.youtube.status().reports[0], 'playback report');
+    assert(report.adsSkipped >= 1 && report.adShownMs > 0, `report says an ad was there (${report.adsSkipped} skipped, ${report.adShownMs} ms)`);
+    const status = services.youtube.status();
+    equal(status.totals.adsReachedPlayer, 1, 'counted as "ad reached the player"');
+    equal(status.patches.find((p) => p.id === 'initial-player-response')!.state, 'disabled', 'switched off patch is shown as off');
+    equal(status.patches.find((p) => p.id === 'player-api-response')!.state, 'inactive-dependency', 'dependent patch is inactive');
+    assert(status.patches.find((p) => p.id === 'fallback-skip')!.lastFailed.includes('no-ad-reached-player'), 'last-resort patch records the failed prevention');
+
+    // Module off entirely: no module rules, no reports, the general lists still apply.
+    services.updateSettings({ ...services.settings.get(), youtube: { module: false, disabledPatches: [], diagnostics: false } });
+    await waitFor(() => !services.adblock.status().updating, 'engine without module');
+    equal(services.youtube.status().patches.every((p) => p.state === 'disabled'), true, 'all patches off');
+    equal(services.youtube.status().reports, [], 'diagnostics emptied when switched off');
+    services.updateSettings({ ...services.settings.get(), security: { ...services.settings.get().security, httpsFirst: true }, youtube: { module: true, disabledPatches: [], diagnostics: false } });
+    await waitFor(() => !services.adblock.status().updating, 'engine restored');
+    services.siteSettings.remove('yt.localhost');
+    closeExtraTabs();
+  });
+
   await test('BUG-010 background tabs are hidden for the page, the visible tab is not', async () => {
     const first = await openTab(site('/'));
     const second = await openTab(site('/second.html'));
@@ -1066,8 +1146,21 @@ async function main(): Promise<void> {
   // hidden page receives no input. The tests must not depend on what else is open on the desktop.
   app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
   prepareApp({ userDataDir: profileDir });
+  // The YouTube module's rules name the real hosts. For this run they are rewritten to the local
+  // stand-in (yt.localhost for the site, *.gv.localhost for the video servers); nothing else changes.
+  const port = String(fixtures.port);
+  const youtubeTesting = {
+    hosts: ['yt.localhost'],
+    rewrite: (rule: string) =>
+      rule
+        .replaceAll('googlevideo\\.com\\/', `gv\\.localhost:${port}\\/`)
+        .replaceAll('googleads.g.doubleclick.net^', 'gads.localhost^')
+        .replaceAll('youtube.com/', `yt.localhost:${port}/`)
+        .replace(/(?:www\.|m\.|music\.)?youtube(?:-nocookie)?\.com/g, 'yt.localhost'),
+  };
   services = await startBrowser({
     filterFetch,
+    youtubeTesting,
     // This run uses its own tiny lists; the shipped baseline is covered by tests/e2e/firststart.ts.
     baseline: null,
     initialSettings: (defaults) => ({

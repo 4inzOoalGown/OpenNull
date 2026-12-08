@@ -48,8 +48,8 @@ export const INITIAL_LISTS = {
 const PNG_1X1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 /** One second of silence, 8 kHz mono 8 bit. */
-function silentWav(): Buffer {
-  const samples = 8000;
+function silentWav(seconds = 1): Buffer {
+  const samples = 8000 * seconds;
   const wav = Buffer.alloc(44 + samples, 128);
   wav.write('RIFF', 0);
   wav.writeUInt32LE(36 + samples, 4);
@@ -200,6 +200,57 @@ export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixt
       res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...headers });
       res.end(body);
     };
+    // A stand-in for YouTube (the test rewrites the module's rules to these local names): a watch page whose
+    // "player" behaves like the real one in the respects the YouTube module relies on – it reads ad
+    // placements from the player data, plays an ad clip if there are any, and asks the ad endpoints.
+    if (host === 'yt') {
+      if (url.pathname === '/content.wav' || url.pathname === '/ad.wav') {
+        // Media with byte-range support, so the player can seek (as it can in real streams).
+        const body = silentWav(url.pathname === '/ad.wav' ? 3 : 4);
+        const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+        if (!range) return send(200, 'audio/wav', body, { 'Accept-Ranges': 'bytes' });
+        const from = Math.min(Number(range[1]), body.length - 1);
+        const to = range[2] ? Math.min(Number(range[2]), body.length - 1) : body.length - 1;
+        return send(206, 'audio/wav', body.subarray(from, to + 1), { 'Accept-Ranges': 'bytes', 'Content-Range': `bytes ${from}-${to}/${body.length}` });
+      }
+      if (url.pathname === '/youtubei/v1/player') return send(200, 'application/json', JSON.stringify({ adPlacements: [{ a: 1 }], adSlots: [{ b: 2 }], playerAds: [{ c: 3 }], streamingData: { ok: true } }));
+      if (url.pathname.startsWith('/pagead/') || url.pathname.startsWith('/api/stats/ads')) return send(200, 'text/plain', 'ad endpoint reached');
+      if (url.pathname === '/watch') {
+        return send(
+          200,
+          'text/html; charset=utf-8',
+          page(
+            'Fake watch page',
+            `<div id="movie_player" class="html5-video-player"><video id="v"></video></div>
+            <script>
+              const p = document.getElementById('movie_player'); const v = document.getElementById('v');
+              p.getPlayerResponse = () => window.ytInitialPlayerResponse;
+              const data = window.ytInitialPlayerResponse;
+              window.fake = { sawAds: !!(data.adPlacements || data.adSlots || data.playerAds), adEndpoint: 'pending', adVideo: 'pending', contentVideo: 'pending', api: 'pending', adPlayed: 0 };
+              const startContent = () => { p.classList.remove('ad-showing'); v.src = '/content.wav'; v.play().catch(() => {}); };
+              if (window.fake.sawAds) {
+                p.classList.add('ad-showing'); v.src = '/ad.wav';
+                // How long the ad clip really ran on the wall clock (a jump to its end does not count as playing).
+                const adStarted = performance.now();
+                v.addEventListener('ended', () => { window.fake.adPlayed = (performance.now() - adStarted) / 1000; startContent(); }, { once: true });
+                v.play().catch(() => {});
+              } else startContent();
+              const outcome = (key) => [() => { window.fake[key] = 'loaded'; }, () => { window.fake[key] = 'blocked'; }];
+              fetch('/pagead/adview?ai=1').then(...outcome('adEndpoint'));
+              fetch('http://rr1.gv.localhost:${port}/videoplayback?expire=4803619061&itag=18&ctier=L&source=youtube', { mode: 'no-cors' }).then(...outcome('adVideo'));
+              fetch('http://rr1.gv.localhost:${port}/videoplayback?expire=${Math.floor(Date.now() / 1000) + 21600}&itag=248&source=youtube', { mode: 'no-cors' }).then(...outcome('contentVideo'));
+              fetch('/youtubei/v1/player?prettyPrint=false', { method: 'POST' }).then((r) => r.json()).then((j) => { window.fake.api = Object.keys(j).sort().join(','); }, () => { window.fake.api = 'failed'; });
+            </script>`,
+            `<script>
+              window.ytcfg = { get: (k) => ({ INNERTUBE_CLIENT_VERSION: '2.20261206.00.00', PLAYER_JS_URL: '/s/player/abcd1234/player_ias.vflset/de_DE/base.js' })[k] };
+              window.ytInitialPlayerResponse = { adPlacements: [{ x: 1 }], playerAds: [{ y: 1 }], adSlots: [{ z: 1 }], videoDetails: { videoId: 'abcdefghijk' } };
+            </script>`,
+          ),
+        );
+      }
+      return send(404, 'text/plain', 'not found');
+    }
+    if (host.endsWith('.gv')) return send(200, 'application/octet-stream', Buffer.alloc(1024, 9), { 'Access-Control-Allow-Origin': '*' });
     if (host === 'authimg') return send(401, 'text/plain', 'auth required', { 'WWW-Authenticate': 'Basic realm="image"' });
     if (host === 'site') {
       if (url.pathname === '/first-party.js') return send(200, 'text/javascript', 'window.firstPartyLoaded = true;');

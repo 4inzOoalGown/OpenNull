@@ -16,6 +16,7 @@ import { RequestPipeline } from './request-pipeline.js';
 import type { Services } from './services.js';
 import { WebSessions } from './web-sessions.js';
 import { WindowManager } from './window-manager.js';
+import { YouTubeService } from './youtube-service.js';
 
 export interface StartOptions {
   /** Overrides the profile directory (tests). */
@@ -34,6 +35,10 @@ export interface StartOptions {
   baseline?: { manifestPath: string; dataDir: string } | null;
   /** How long web requests wait for the first filter engine (tests). */
   readyTimeoutMs?: number;
+  /** Replaces the filter compiler process and its time limit (tests of a compiler that hangs). */
+  filterWorker?: { path: string; timeoutMs: number };
+  /** Points the YouTube module at a local stand-in page (tests). */
+  youtubeTesting?: { hosts: string[]; rewrite: (rule: string) => string };
 }
 
 function urlsFromArgv(argv: string[]): string[] {
@@ -83,7 +88,10 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     const previous = services.settings.get();
     const saved = services.settings.save(next);
     if (previous.appearance.theme !== saved.appearance.theme) services.windows.applyTheme();
-    if (JSON.stringify(previous.adblock) !== JSON.stringify(saved.adblock)) services.adblock.onSettingsChanged();
+    const youtubeChanged = JSON.stringify(previous.youtube) !== JSON.stringify(saved.youtube);
+    if (youtubeChanged) services.youtube.onSettingsChanged(previous.youtube.disabledPatches);
+    if (youtubeChanged || JSON.stringify(previous.adblock) !== JSON.stringify(saved.adblock)) services.adblock.onSettingsChanged();
+    if (youtubeChanged) services.windows.broadcast('youtube-status', services.youtube.status());
     if (previous.tabs.blockAutoplay !== saved.tabs.blockAutoplay) services.windows.onWebPreferencesChanged();
     if (previous.privacy.webrtcPolicy !== saved.privacy.webrtcPolicy) {
       const policy = saved.privacy.webrtcPolicy === 'default' ? 'default' : saved.privacy.webrtcPolicy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp';
@@ -97,6 +105,7 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
   services.pipeline = new RequestPipeline(services, services.windows.pageContext);
   services.permissions = new PermissionService(services);
   services.auth = new AuthService(services);
+  services.youtube = new YouTubeService(services, options.youtubeTesting ?? null);
   services.downloads = new DownloadService(services);
   services.sessions = new WebSessions(services);
 
@@ -112,11 +121,13 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
       services.windows.pushAllStates();
     },
     inlineCompile: options.inlineCompile === true,
-    workerPath: PATHS.filterWorker,
+    workerPath: options.filterWorker?.path ?? PATHS.filterWorker,
+    compileTimeoutMs: options.filterWorker?.timeoutMs,
     scriptletLibraryPath: options.scriptletLibrary?.path ?? PATHS.scriptletLibrary,
     scriptletSha256: options.scriptletLibrary?.sha256,
     baseline: options.baseline === undefined ? { manifestPath: PATHS.baselineManifest, dataDir: PATHS.baselineData } : options.baseline,
     readyTimeoutMs: options.readyTimeoutMs,
+    builtinLists: () => services.youtube.builtinLists(),
   });
 
   installApiIpc(services);

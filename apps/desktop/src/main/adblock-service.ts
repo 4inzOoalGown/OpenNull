@@ -32,8 +32,12 @@ export interface AdblockOptions {
   scriptletSha256?: string;
   /** Filter snapshot shipped with the application, if any. */
   baseline?: { manifestPath: string; dataDir: string } | null;
+  /** Rule sets shipped with the application that go into the engine (YouTube module). */
+  builtinLists?: () => { id: string; text: string }[];
   /** How long web requests are held when no engine is available yet (see whenReady). */
   readyTimeoutMs?: number;
+  /** A compiler process that has not answered after this time is stopped (it normally needs about a second). */
+  compileTimeoutMs?: number;
 }
 
 /**
@@ -85,7 +89,7 @@ export class AdblockService {
   }
 
   private compileRequest(): CompileRequest {
-    return { lists: this.enabledDefs().map((d) => ({ id: d.id, category: d.category })), customRules: this.getSettings().adblock.customRules };
+    return { lists: this.enabledDefs().map((d) => ({ id: d.id, category: d.category })), customRules: this.getSettings().adblock.customRules, builtin: this.options.builtinLists?.() ?? [] };
   }
 
   private currentKey(): string {
@@ -197,6 +201,21 @@ export class AdblockService {
     });
   }
 
+  /**
+   * Nothing more will produce an engine right now (the update cycle ended without one): stop holding
+   * requests instead of making every page wait for the full timeout. A later cycle can still succeed.
+   */
+  private giveUpWaiting(reason: string): void {
+    if (this.engines !== null || this.gaveUp) return;
+    this.gaveUp = true;
+    this.lastError ??= reason;
+    if (this.readyTimer) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+    const waiters = this.readyWaiters;
+    this.readyWaiters = [];
+    for (const done of waiters) done();
+  }
+
   /** Malware / phishing check; independent of site exceptions. */
   isDangerous(request: EngineRequest): boolean {
     const engines = this.engines;
@@ -265,15 +284,26 @@ export class AdblockService {
       });
       this.lastError = result.error;
       // Whatever the store now holds for the current configuration becomes active (after a rollback: the previous engines).
-      const key = this.currentKey();
-      if (hasCompiledEngines(this.store, key)) {
-        if (this.loadedKey !== key) this.loadEngines(key);
-        else this.source = 'cache';
+      let key = this.currentKey();
+      if (hasCompiledEngines(this.store, key) && this.loadedKey !== key && !this.loadEngines(key)) {
+        // The files exist and claim to be current, but cannot be read (damaged cache, e.g. after a
+        // crash while writing or a disk problem). Throw them away and build them again – otherwise
+        // every start would find the same unusable files and never get past them.
+        this.store.clearEngines();
+        const repair = await runUpdateCycle({
+          store: this.store, manager: this.manager, defs: this.enabledDefs(), request, factory: engineFactory, scriptletsSha256: this.library?.sha256 ?? null,
+          compile: (r) => this.compile(r), download: false, force: false, maxAgeHours: this.getSettings().adblock.updateIntervalHours,
+        });
+        key = this.currentKey();
+        this.lastError = repair.error ?? (hasCompiledEngines(this.store, key) && this.loadEngines(key) ? null : 'filter engine could not be rebuilt');
+      } else if (hasCompiledEngines(this.store, key) && this.loadedKey === key) {
+        this.source = 'cache';
       }
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : String(error);
     } finally {
       this.updating = false;
+      if (!this.rerunRequested) this.giveUpWaiting('no filter engine could be built – browsing without ad blocking until the next successful update');
       this.onChange();
       if (this.rerunRequested) {
         this.rerunRequested = false;
@@ -299,10 +329,13 @@ export class AdblockService {
       const finish = (error?: Error) => {
         if (settled) return;
         settled = true;
+        clearTimeout(watchdog);
         child.kill();
         if (error) reject(error);
         else resolve();
       };
+      // A compiler that hangs (it should need about a second) must not block every later update.
+      const watchdog = setTimeout(() => finish(new Error('filter compiler did not answer in time and was stopped')), this.options.compileTimeoutMs ?? 120_000);
       child.on('message', (result: WorkerResult) => finish(result.ok ? undefined : new Error(result.error)));
       child.on('exit', (code) => finish(new Error(`filter compiler exited unexpectedly (${code})`)));
       child.once('spawn', () =>

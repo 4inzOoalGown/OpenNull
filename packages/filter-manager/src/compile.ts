@@ -10,11 +10,13 @@ export interface CompileRequest {
   /** Enabled lists in catalogue order. */
   lists: { id: string; category: FilterListCategory }[];
   customRules: string;
+  /** Rule sets that ship with the application (trusted, text given inline), e.g. the YouTube module's patches. */
+  builtin?: { id: string; text: string }[];
 }
 
 /** Identifies the configuration (which lists, which user rules) independent of list contents. */
 export function configKey(request: CompileRequest): string {
-  return sha256(`${request.lists.map((l) => l.id).join(',')}|${sha256(request.customRules)}`);
+  return sha256(`${request.lists.map((l) => l.id).join(',')}|${sha256(request.customRules)}|${(request.builtin ?? []).map((b) => `${b.id}:${sha256(b.text)}`).join(',')}`);
 }
 
 /**
@@ -25,6 +27,7 @@ export function computeEngineKey(store: FilterStore, request: CompileRequest, fa
   const meta = store.readMeta();
   const parts = [factory.name, factory.version, sha256(request.customRules), scriptletsSha256 ?? 'no-scriptlets'];
   for (const list of request.lists) parts.push(`${list.id}:${store.hasList(list.id) ? (meta.lists[list.id]?.sha256 ?? 'unknown') : 'missing'}`);
+  for (const builtin of request.builtin ?? []) parts.push(`${builtin.id}:${sha256(builtin.text)}`);
   return sha256(parts.join('|'));
 }
 
@@ -61,6 +64,7 @@ export function compileEngines(store: FilterStore, request: CompileRequest, fact
     present.filter((l) => predicate(l.category)).map((l) => ({ id: l.id, text: texts.get(l.id)!, trusted: l.category !== 'custom' }));
 
   const contentLists = pick((c) => c !== 'security');
+  for (const builtin of request.builtin ?? []) contentLists.push({ id: builtin.id, text: builtin.text, trusted: true });
   if (request.customRules.trim() !== '') contentLists.push({ id: CUSTOM_RULES_ID, text: request.customRules, trusted: false });
 
   const content = factory.compile({ lists: contentLists, resources: scriptlets?.text });
@@ -98,7 +102,7 @@ export function compileEngines(store: FilterStore, request: CompileRequest, fact
 
   const meta = store.readMeta();
   for (const [id, counts] of Object.entries({ ...content.perList, ...security.perList })) {
-    if (id === CUSTOM_RULES_ID) continue;
+    if (id === CUSTOM_RULES_ID || id.startsWith('_')) continue;
     meta.lists[id] = { ...(meta.lists[id] ?? emptyListMeta()), networkFilters: counts.networkFilters, cosmeticFilters: counts.cosmeticFilters, unsupported: counts.unsupported, rejected: counts.rejected };
   }
   securityLists.forEach((list, i) => {

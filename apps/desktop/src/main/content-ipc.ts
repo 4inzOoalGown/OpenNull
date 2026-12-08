@@ -1,13 +1,12 @@
 import { ipcMain } from 'electron';
 import {
-  IPC_CONTENT_DOM, IPC_CONTENT_EVENT, IPC_CONTENT_INIT, IPC_CONTENT_SPONSOR, hostnameOf, isHttpUrl, siteAllowsAutoplay,
+  IPC_CONTENT_DOM, IPC_CONTENT_EVENT, IPC_CONTENT_INIT, IPC_CONTENT_SPONSOR, IPC_CONTENT_YT_PROBE, IPC_CONTENT_YT_REPORT, hostnameOf, isHttpUrl, siteAllowsAutoplay,
   type ContentInit, type SponsorSegment,
 } from '@browser/shared';
 import { buildLookupUrl, isValidVideoId, parseLookupResponse } from '@browser/privacy-engine';
 import type { Services } from './services.js';
 
 const INACTIVE: ContentInit = { active: false, styles: '', scripts: [], extended: [], observeDom: false, youtube: null, autoplay: false };
-const YOUTUBE_HOST = /^(www\.|m\.)?youtube\.com$/;
 const MAX_FEATURES = 4000;
 type SegmentCache = Map<string, { time: number; segments: SponsorSegment[] }>;
 const segmentCaches: { normal: SegmentCache; private: SegmentCache } = { normal: new Map(), private: new Map() };
@@ -49,8 +48,12 @@ export function installContentIpc(services: Services): void {
       const engines = services.adblock.engines;
       const active = engines !== null && settings.adblock.enabled && site.adblock !== false;
       const youtube =
-        isMainFrame && YOUTUBE_HOST.test(pageHost)
-          ? { fallbackSkip: active && settings.adblock.youtubeFallback, sponsorBlock: settings.sponsorblock.enabled && site.sponsorblock !== false }
+        isMainFrame && services.youtube.isYouTubeHost(pageHost)
+          ? {
+              fallbackSkip: active && settings.adblock.youtubeFallback && services.youtube.isPatchActive('fallback-skip'),
+              sponsorBlock: settings.sponsorblock.enabled && site.sponsorblock !== false,
+              watch: active && services.youtube.isPatchActive('playback-watch'),
+            }
           : null;
       // Only the top-level document of an allowed site; never a frame, whatever page it is embedded in.
       const autoplay = isMainFrame && settings.tabs.blockAutoplay && siteAllowsAutoplay(pageHost, site);
@@ -86,7 +89,7 @@ export function installContentIpc(services: Services): void {
     const frame = event.senderFrame;
     if (!tab || tab.kind !== 'web' || !frame || frame !== event.sender.mainFrame) return [];
     const host = hostnameOf(frame.url);
-    if (!YOUTUBE_HOST.test(host) || typeof videoId !== 'string' || !isValidVideoId(videoId)) return [];
+    if (!services.youtube.isYouTubeHost(host) || typeof videoId !== 'string' || !isValidVideoId(videoId)) return [];
     const settings = services.settings.get();
     if (!settings.sponsorblock.enabled || services.siteSettings.get(host).sponsorblock === false) return [];
     const categories = settings.sponsorblock.categories;
@@ -107,11 +110,37 @@ export function installContentIpc(services: Services): void {
     }
   });
 
+  // Reports of the YouTube module. Senders are page processes: only the top frame of a YouTube
+  // tab is heard, at a limited rate, and everything is validated field by field in the service.
+  const reportBudget = new Map<number, { windowStart: number; count: number }>();
+  const youtubeSender = (event: Electron.IpcMainEvent): { isPrivate: boolean } | null => {
+    const tab = services.windows.tabByWebContentsId(event.sender.id);
+    const frame = event.senderFrame;
+    if (!tab || tab.kind !== 'web' || !frame || frame !== event.sender.mainFrame || !services.youtube.isYouTubeHost(hostnameOf(frame.url))) return null;
+    const now = Date.now();
+    const budget = reportBudget.get(event.sender.id) ?? { windowStart: now, count: 0 };
+    if (now - budget.windowStart > 60_000) {
+      budget.windowStart = now;
+      budget.count = 0;
+    }
+    budget.count += 1;
+    if (reportBudget.size > 500) reportBudget.clear();
+    reportBudget.set(event.sender.id, budget);
+    return budget.count > 40 ? null : { isPrivate: tab.window.isPrivate };
+  };
+  ipcMain.on(IPC_CONTENT_YT_PROBE, (event, probe: unknown) => {
+    if (youtubeSender(event)) services.youtube.onProbe(probe);
+  });
+  ipcMain.on(IPC_CONTENT_YT_REPORT, (event, report: unknown) => {
+    const sender = youtubeSender(event);
+    if (sender) services.youtube.onReport(report, !sender.isPrivate);
+  });
+
   const eventBudget = new Map<number, { windowStart: number; count: number }>();
   ipcMain.on(IPC_CONTENT_EVENT, (event, name: unknown) => {
     const tab = services.windows.tabByWebContentsId(event.sender.id);
     if (!tab || tab.kind !== 'web' || name !== 'youtube-ad-skipped') return;
-    if (!YOUTUBE_HOST.test(hostnameOf(event.senderFrame?.url ?? ''))) return;
+    if (!services.youtube.isYouTubeHost(hostnameOf(event.senderFrame?.url ?? ''))) return;
     const now = Date.now();
     const budget = eventBudget.get(event.sender.id) ?? { windowStart: now, count: 0 };
     if (now - budget.windowStart > 60_000) {

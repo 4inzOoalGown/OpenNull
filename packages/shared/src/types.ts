@@ -199,6 +199,59 @@ export interface AdblockStatus {
   scriptlets: { uboTag: string; sha256: string; count: number } | null;
 }
 
+/** One patch of the YouTube compatibility module with its current state (see @browser/youtube-module). */
+export interface YouTubePatchStatus {
+  id: string;
+  title: { de: string; en: string };
+  description: { de: string; en: string };
+  affects: string;
+  kind: 'rules' | 'content-script' | 'diagnostic';
+  preventive: boolean;
+  conditions: string;
+  dependsOn: string[];
+  security: string;
+  sideEffects: string;
+  testStatus: 'regression-tested' | 'live-tested' | 'untested';
+  verifiedFrom: string;
+  verifiedTo: string;
+  state: 'active' | 'disabled' | 'suspended' | 'inactive-dependency' | 'incompatible';
+  compatibility: 'verified' | 'unverified-version' | 'unknown-version' | 'incompatible';
+  passes: number;
+  failures: number;
+  lastFailed: string[];
+}
+export interface YouTubePlaybackReport {
+  videoId: string | null;
+  surface: 'watch' | 'shorts' | 'live' | 'embed' | 'other';
+  clientVersion: string | null;
+  playerBuild: string | null;
+  initialAdKeys: string[];
+  playerAdKeys: string[];
+  playerSeenAt: number | null;
+  firstPlayAt: number | null;
+  firstFrameAt: number | null;
+  bufferingMs: number;
+  adShownMs: number;
+  adsSkipped: number;
+  enforcementMessage: boolean;
+  playerError: string | null;
+  totalFrames: number;
+  droppedFrames: number;
+  playedSeconds: number;
+  observedMs: number;
+}
+export interface YouTubeModuleStatus {
+  enabled: boolean;
+  adblockEnabled: boolean;
+  diagnostics: boolean;
+  /** YouTube web client version seen last, if any page was open. */
+  clientVersion: string | null;
+  totals: { pages: number; adsReachedPlayer: number; enforcementMessages: number; playerErrors: number };
+  patches: YouTubePatchStatus[];
+  /** Newest first; empty unless diagnostics are switched on. */
+  reports: YouTubePlaybackReport[];
+}
+
 export interface RuleError {
   line: number;
   text: string;
@@ -342,6 +395,10 @@ export interface BrowserApi {
   'adblock.importListFile': (arg: null) => Settings | null;
   'adblock.restorePrevious': (arg: string) => boolean;
   'adblock.validateRules': (arg: string) => RuleError[];
+  'adblock.resetToBaseline': (arg: null) => boolean;
+  'youtube.status': (arg: null) => YouTubeModuleStatus;
+  'youtube.resetPatch': (arg: string) => void;
+  'youtube.clearReports': (arg: null) => void;
   'adblock.log': (arg: null) => FilterLogEntry[];
   'adblock.clearLog': (arg: null) => void;
   'stats.get': (arg: null) => StatsSnapshot;
@@ -392,6 +449,7 @@ export interface BrowserEvents {
   'bookmarks-changed': null;
   'downloads-changed': DownloadEntry[];
   'adblock-status': AdblockStatus;
+  'youtube-status': YouTubeModuleStatus;
   'permission-request': PermissionRequest[];
   'auth-request': AuthRequest[];
   'find-result': { tabId: number; matches: number; activeMatch: number };
@@ -411,6 +469,9 @@ export const IPC_CONTENT_INIT = 'content:init';
 export const IPC_CONTENT_DOM = 'content:dom';
 export const IPC_CONTENT_SPONSOR = 'content:sponsor-segments';
 export const IPC_CONTENT_EVENT = 'content:event';
+/** Content script → main: facts about the YouTube player (probe) and one finished video observation (report). */
+export const IPC_CONTENT_YT_PROBE = 'content:youtube-probe';
+export const IPC_CONTENT_YT_REPORT = 'content:youtube-report';
 /** Main → content script: URLs of blocked images / frames whose elements should be collapsed. */
 export const IPC_CONTENT_COLLAPSE = 'content:collapse';
 
@@ -422,7 +483,7 @@ export interface ContentInit {
   /** Procedural cosmetic rules, engine-specific format. */
   extended: unknown[];
   observeDom: boolean;
-  youtube: null | { fallbackSkip: boolean; sponsorBlock: boolean };
+  youtube: null | { fallbackSkip: boolean; sponsorBlock: boolean; watch: boolean };
   /** Top-level document of a site that may start media by itself although autoplay is blocked globally. */
   autoplay: boolean;
 }
