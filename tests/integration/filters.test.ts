@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { engineFactory } from '@browser/adblock-engine';
 import { FILTER_CATALOG, FilterListManager, FilterStore, MAX_LIST_BYTES, compileEngines, computeEngineKey, createTextFetcher, fullCatalog, hasCompiledEngines, validateListText, type FetchText } from '@browser/filter-manager';
+import { CompactBlocklist } from '@browser/security-engine';
 import { LEVEL_LISTS } from '@browser/shared';
 
 const PAGE = 'https://news.example/article';
@@ -107,13 +108,22 @@ describe('list validation', () => {
       ['  <html>captive</html>', 'HTML'],
       ['||a.example^\n\u0000\u0001binary', 'binary'],
       ['! only\n! comments\n', 'no filter rules'],
-      [`||a.example^\n${'x'.repeat(30_000)}\n`, 'line exceeds'],
+      [`||a.example^\n${'x'.repeat(300_000)}\n`, 'line exceeds'],
     ];
     for (const [text, reason] of cases) {
       const result = validateListText(text, null);
       expect(result.ok, reason).toBe(false);
       if (!result.ok) expect(result.reason).toContain(reason);
     }
+  });
+  it('accepts the very long rules real lists contain (regression: AdGuard Base was rejected)', () => {
+    // Two rules of the AdGuard Base filter carry domain lists of about 23,000 characters.
+    const domains = Array.from({ length: 1500 }, (_, i) => `forum-number-${i}.example`).join('|');
+    const rule = `||html-load.example^$script,domain=${domains}`;
+    expect(rule.length).toBeGreaterThan(23_000);
+    expect(validateListText(`! Title: long\n${rule}\n||b.example^\n`, null)).toEqual({ ok: true, version: null, lines: 2 });
+    const { counts } = engineFactory.compile({ lists: [{ id: 'long', text: rule }] });
+    expect(counts.networkFilters).toBe(1);
   });
   it('refuses a list that suddenly lost most of its rules', () => {
     const small = Array.from({ length: 100 }, (_, i) => `||h${i}.example^`).join('\n');
@@ -167,19 +177,18 @@ describe('list manager and compilation', () => {
       [ADS.url]: '! Version: 1\n||ads.example^\n',
       [PRIV.url]: '||tracker.example^\n',
       [SEC.url]: '||malware.example^\n',
-      'https://raw.githubusercontent.com/ghostery/adblocker/master/packages/adblocker/assets/ublock-origin/resources.json': '{"scriptlets":[],"redirects":[]}',
     };
   });
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('downloads, records metadata and skips unchanged lists', async () => {
     const manager = new FilterListManager(store, fetchText);
-    expect(await manager.updateAll([ADS, PRIV, SEC], { force: false, maxAgeHours: 24 })).toEqual({ changed: true, failed: [] });
+    expect(await manager.updateAll([ADS, PRIV, SEC], { force: false, maxAgeHours: 24 })).toEqual({ updated: ['easylist', 'easyprivacy', 'phishing'], failed: [] });
     const meta = store.readMeta().lists.easylist!;
     expect(meta).toMatchObject({ version: '1', rules: 1, error: null });
     expect(meta.sha256).toHaveLength(64);
-    expect(await manager.updateAll([ADS, PRIV, SEC], { force: false, maxAgeHours: 24 })).toEqual({ changed: false, failed: [] });
-    expect(await manager.updateAll([ADS, PRIV, SEC], { force: true, maxAgeHours: 24 })).toEqual({ changed: false, failed: [] });
+    expect(await manager.updateAll([ADS, PRIV, SEC], { force: false, maxAgeHours: 24 })).toEqual({ updated: [], failed: [] });
+    expect(await manager.updateAll([ADS, PRIV, SEC], { force: true, maxAgeHours: 24 })).toEqual({ updated: [], failed: [] });
   });
 
   it('keeps the working copy when a download fails or is manipulated, and can roll back', async () => {
@@ -208,28 +217,31 @@ describe('list manager and compilation', () => {
     expect(() => store.writeList('..\\evil', 'x')).toThrow();
   });
 
-  it('compiles three engines, caches them by content key and labels trackers', async () => {
+  it('compiles the engines, caches them by content key and labels trackers', async () => {
     const manager = new FilterListManager(store, fetchText);
     await manager.updateAll([ADS, PRIV, SEC], { force: true, maxAgeHours: 24 });
-    const key = computeEngineKey(store, request, engineFactory);
+    const key = computeEngineKey(store, request, engineFactory, null);
     expect(hasCompiledEngines(store, key)).toBe(false);
-    const meta = compileEngines(store, request, engineFactory);
+    const meta = compileEngines(store, request, engineFactory, null);
     expect(meta.key).toBe(key);
     expect(meta.customRuleCount).toBe(1);
     expect(hasCompiledEngines(store, key)).toBe(true);
     const content = engineFactory.deserialize(store.readEngine('content')!);
     const tracker = engineFactory.deserialize(store.readEngine('tracker')!);
-    const security = engineFactory.deserialize(store.readEngine('security')!);
+    // Plain host rules of security lists live in the compact blocklist, not in a filter engine.
+    const blocklist = CompactBlocklist.deserialize(store.readEngine('blocklist')!);
     const probe = (e: typeof content, host: string) => e.match({ url: `https://${host}/x.js`, type: 'script', sourceUrl: PAGE }).action;
     expect([probe(content, 'ads.example'), probe(content, 'tracker.example'), probe(content, 'mine.example'), probe(content, 'malware.example')]).toEqual(['block', 'block', 'block', 'allow']);
     expect([probe(tracker, 'tracker.example'), probe(tracker, 'ads.example')]).toEqual(['block', 'allow']);
-    expect([probe(security, 'malware.example'), probe(security, 'ads.example')]).toEqual(['block', 'allow']);
+    expect([blocklist.match('https://malware.example/x.js'), blocklist.match('https://ads.example/x.js')]).toEqual([true, false]);
+    expect(store.readMeta().lists.phishing!.networkFilters).toBe(1);
     expect(store.readMeta().lists.easylist!.networkFilters).toBe(1);
     // Any change to an input changes the key, so stale engines are never reused.
-    expect(computeEngineKey(store, { ...request, customRules: '' }, engineFactory)).not.toBe(key);
+    expect(computeEngineKey(store, { ...request, customRules: '' }, engineFactory, null)).not.toBe(key);
+    expect(computeEngineKey(store, request, engineFactory, 'other-library')).not.toBe(key);
     served[ADS.url] += '||another.example^\n';
     await manager.updateList(ADS);
-    expect(hasCompiledEngines(store, computeEngineKey(store, request, engineFactory))).toBe(false);
+    expect(hasCompiledEngines(store, computeEngineKey(store, request, engineFactory, null))).toBe(false);
   });
 
   it('imports local list text only when it is valid', () => {

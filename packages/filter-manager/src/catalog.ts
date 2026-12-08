@@ -15,8 +15,9 @@ const UBO = 'https://ublockorigin.github.io/uAssets/filters';
 const ADG = 'https://filters.adtidy.org/extension/ublock/filters';
 
 /**
- * Lists are downloaded at runtime from their maintainers and are never bundled
- * with the application, so no list content is redistributed by this project.
+ * Lists are updated at runtime from their maintainers. A snapshot of them ships
+ * with the application as "baseline" so protection works before the first
+ * update (see baseline.ts and docs/LICENSES.md for the redistribution terms).
  */
 export const FILTER_CATALOG: readonly FilterListDefinition[] = [
   { id: 'easylist', name: 'EasyList', category: 'ads', url: 'https://easylist.to/easylist/easylist.txt', homepage: 'https://easylist.to/', license: 'GPL-3.0 / CC BY-SA 3.0' },
@@ -38,9 +39,11 @@ export const FILTER_CATALOG: readonly FilterListDefinition[] = [
   { id: 'adguard-annoyances', name: 'AdGuard Annoyances filter', category: 'annoyances', url: `${ADG}/14.txt`, homepage: 'https://github.com/AdguardTeam/AdguardFilters', license: 'GPL-3.0' },
 ];
 
-/** uBlock-Origin-compatible scriptlets and redirect resources, as packaged by the Ghostery project (GPL-3.0, from uBlock Origin). */
-export const RESOURCES_URL = 'https://raw.githubusercontent.com/ghostery/adblocker/master/packages/adblocker/assets/ublock-origin/resources.json';
-export const RESOURCES_ID = '_resources';
+/**
+ * Store entry of the scriptlet library that versions before 0.2 downloaded at runtime.
+ * The library now ships with the application (see scriptlets.ts); the old file is removed on start.
+ */
+export const LEGACY_RESOURCES_ID = '_resources';
 export const CUSTOM_RULES_ID = '_user-rules';
 
 export function fullCatalog(customLists: readonly CustomFilterList[]): FilterListDefinition[] {

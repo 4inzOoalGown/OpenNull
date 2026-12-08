@@ -1,3 +1,4 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+apps/desktop/assets/scriptlets/resources.json -text

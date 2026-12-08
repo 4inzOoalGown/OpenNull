@@ -36,16 +36,28 @@ export class RequestPipeline {
   private requestsLastMinute = 0;
   private matchSamples = 0;
   private matchMicrosTotal = 0;
+  /** Requests that had to wait for the first filter engine (diagnostics, tests). */
+  heldRequests = 0;
 
   constructor(private readonly services: Services, private readonly lookupContext: (webContentsId: number | undefined) => PageContext | null) {}
 
   install(session: Session): void {
     session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
-      try {
-        callback(this.onBeforeRequest(details));
-      } catch (error) {
-        console.error('[pipeline] onBeforeRequest failed', error);
-        callback({});
+      const decide = () => {
+        try {
+          callback(this.onBeforeRequest(details));
+        } catch (error) {
+          console.error('[pipeline] onBeforeRequest failed', error);
+          callback({});
+        }
+      };
+      // No filter engine yet (no shipped baseline and nothing compiled so far): hold the
+      // request instead of letting it through unfiltered. Only web requests are held.
+      if (this.services.adblock.mustWait() && /^(?:https?|wss?):/i.test(details.url)) {
+        this.heldRequests += 1;
+        void this.services.adblock.whenReady().then(decide);
+      } else {
+        decide();
       }
     });
     session.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
@@ -115,7 +127,7 @@ export class RequestPipeline {
 
     // 1. Dangerous destinations.
     if (settings.security.blockDangerousSites && !this.bypassedHosts.has(requestHost)) {
-      if (engines && engines.security.match({ url, type, sourceUrl: pageUrl }).action === 'block') {
+      if (services.adblock.isDangerous({ url, type, sourceUrl: pageUrl })) {
         this.record(ctx, pageHost, 'dangerous');
         this.addLog({ tabId, url, type, action: 'dangerous', category: 'dangerous', filter: 'malware/phishing list', pageHost });
         if (isMain && ctx) {

@@ -1,0 +1,2148 @@
+{
+ "scriptlets": [
+  {
+   "name": "abort-current-script.fn",
+   "aliases": [],
+   "body": "function abortCurrentScriptFn(n=\"\",i=\"\",o=\"\"){if(typeof n!=\"string\"||n===\"\")return;const r=safeSelf(),c=r.makeLogPrefix(\"abort-current-script\",n,i,o),p=r.patternToRegex(i),l=r.patternToRegex(o),g=document.currentScript,d=getExceptionTokenFn(),s=new WeakMap,x=Object.getOwnPropertyDescriptor(Node.prototype,\"textContent\").get,b=t=>{let e=x.call(t);if(e.trim()!==\"\")return e;if(s.has(t))return s.get(t);const[,h,u]=/^data:([^,]*),(.+)$/.exec(t.src.trim())||[\"\",\"\",\"\"];try{!0===h.endsWith(\";base64\")?e=self.atob(u):e=self.decodeURIComponent(u)}catch{}return s.set(t,e),e},a=()=>{const t=document.currentScript;if(!(t instanceof HTMLScriptElement)||t===g||o!==\"\"&&l.test(t.src)===!1)return;r.logLevel>1&&o!==\"\"&&r.uboLog(c,`Matched src\n${t.src}`);const e=b(t);if(p.test(e)!==!1)throw r.logLevel>1&&r.uboLog(c,`Matched text\n${e}`),r.uboLog(c,\"Aborted\"),new ReferenceError(d)};let f=trapPropertyFn(n,{get:function(){return a(),f},set:function(t){a(),f=t}},{canThrow:!0})}",
+   "dependencies": [
+    "get-exception-token.fn",
+    "safe-self.fn",
+    "trap-property-access.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "abort-current-script.js",
+   "aliases": [
+    "abort-current-inline-script.js",
+    "acis.js",
+    "acs.js"
+   ],
+   "body": "function abortCurrentScript(...t){runAtHtmlElementFn(()=>{abortCurrentScriptFn(...t)})}",
+   "dependencies": [
+    "abort-current-script.fn",
+    "run-at-html-element.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "abort-on-property-read.js",
+   "aliases": [
+    "aopr.js"
+   ],
+   "body": "function abortOnPropertyRead(r=\"\"){if(typeof r!=\"string\"||r===\"\")return;const i=safeSelf(),d=i.makeLogPrefix(\"abort-on-property-read\",r),b=getExceptionTokenFn(),p=function(){throw i.uboLog(d,\"Aborted\"),new ReferenceError(b)},f=function(o,e){const s=e.indexOf(\".\");if(s===-1){const t=Object.getOwnPropertyDescriptor(o,e);(!t||t.get!==p)&&Object.defineProperty(o,e,{get:p,set:function(){}});return}const c=e.slice(0,s);let n=o[c];if(e=e.slice(s+1),n){f(n,e);return}const u=Object.getOwnPropertyDescriptor(o,c);u&&u.set!==void 0||Object.defineProperty(o,c,{get:function(){return n},set:function(t){n=t,t instanceof Object&&f(t,e)}})};f(window,r)}",
+   "dependencies": [
+    "get-exception-token.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "abort-on-property-write.js",
+   "aliases": [
+    "aopw.js"
+   ],
+   "body": "function abortOnPropertyWrite(e=\"\"){if(typeof e!=\"string\"||e===\"\")return;const o=safeSelf(),r=o.makeLogPrefix(\"abort-on-property-write\",e),i=getExceptionTokenFn();let t=window;for(;;){const n=e.indexOf(\".\");if(n===-1)break;if(t=t[e.slice(0,n)],!(t instanceof Object))return;e=e.slice(n+1)}delete t[e],Object.defineProperty(t,e,{set:function(){throw o.uboLog(r,\"Aborted\"),new ReferenceError(i)}})}",
+   "dependencies": [
+    "get-exception-token.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "abort-on-stack-trace.js",
+   "aliases": [
+    "aost.js"
+   ],
+   "body": "function abortOnStackTrace(l=\"\",a=\"\",...p){if(typeof l!=\"string\")return;const r=safeSelf(),g=r.initPattern(a,{canNegate:!0}),d=r.parseVarargs(p);a===\"\"&&(d.log=\"all\");const c=function(n,e){const s=e.indexOf(\".\");if(s===-1){let t=n[e];Object.defineProperty(n,e,{get:function(){const i=r.logLevel>1?\"all\":\"match\";if(matchesStackTraceFn(g,i))throw new ReferenceError(getExceptionTokenFn());return t},set:function(i){const O=r.logLevel>1?\"all\":\"match\";if(matchesStackTraceFn(g,O))throw new ReferenceError(getExceptionTokenFn());t=i}});return}const f=e.slice(0,s);let o=n[f];if(e=e.slice(s+1),o){c(o,e);return}const u=Object.getOwnPropertyDescriptor(n,f);u&&u.set!==void 0||Object.defineProperty(n,f,{get:function(){return o},set:function(t){o=t,t instanceof Object&&c(t,e)}})};c(window,l)}",
+   "dependencies": [
+    "get-exception-token.fn",
+    "matches-stack-trace.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "adjust-setInterval.js",
+   "aliases": [
+    "nano-setInterval-booster.js",
+    "nano-sib.js"
+   ],
+   "body": "function adjustSetInterval(a=\"\",n=\"\",f=\"\"){if(typeof a!=\"string\")return;const l=safeSelf().patternToRegex(a);let t=n!==\"*\"?parseInt(n,10):-1;(isNaN(t)||isFinite(t)===!1)&&(t=1e3);let e=parseFloat(f);e=isNaN(e)===!1&&isFinite(e)?Math.min(Math.max(e,.001),50):.05,self.setInterval=new Proxy(self.setInterval,{apply:function(o,r,s){const[p,i]=s;return(t===-1||i===t)&&l.test(p.toString())&&(s[1]=i*e),o.apply(r,s)}})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "adjust-setTimeout.js",
+   "aliases": [
+    "nano-setTimeout-booster.js",
+    "nano-stb.js"
+   ],
+   "body": "function adjustSetTimeout(i=\"\",a=\"\",o=\"\"){if(typeof i!=\"string\")return;const f=safeSelf().patternToRegex(i);let t=a!==\"*\"?parseInt(a,10):-1;(isNaN(t)||isFinite(t)===!1)&&(t=1e3);let e=parseFloat(o);e=isNaN(e)===!1&&isFinite(e)?Math.min(Math.max(e,.001),50):.05,self.setTimeout=new Proxy(self.setTimeout,{apply:function(l,p,s){const[u,n]=s;return(t===-1||n===t)&&f.test(u.toString())&&(s[1]=n*e),l.apply(p,s)}})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "alert-buster.js",
+   "aliases": [],
+   "body": "function alertBuster(){window.alert=new Proxy(window.alert,{apply:function(n){console.info(n)},get(n,t){return t===\"toString\"?n.toString.bind(n):Reflect.get(n,t)}})}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "arglist-parser.fn",
+   "aliases": [],
+   "body": "class ArglistParser{constructor(t=\",\",e=!1){this.separatorChar=this.actualSeparatorChar=t,this.separatorCode=this.actualSeparatorCode=t.charCodeAt(0),this.mustQuote=e,this.quoteBeg=0,this.quoteEnd=0,this.argBeg=0,this.argEnd=0,this.separatorBeg=0,this.separatorEnd=0,this.transform=!1,this.failed=!1,this.reWhitespaceStart=/^\\s+/,this.reWhitespaceEnd=/(?:^|\\S)(\\s+)$/,this.reOddTrailingEscape=/(?:^|[^\\\\])(?:\\\\\\\\)*\\\\$/,this.reTrailingEscapeChars=/\\\\+$/}nextArg(t,e=0){const s=t.length;this.quoteBeg=e+this.leftWhitespaceCount(t.slice(e)),this.failed=!1;const i=t.charCodeAt(this.quoteBeg);if((i===34||i===39||i===96)&&(this.indexOfNextArgSeparator(t,i),this.argEnd!==s)){if(this.quoteEnd=this.argEnd+1,this.separatorBeg=this.separatorEnd=this.quoteEnd,this.separatorEnd+=this.leftWhitespaceCount(t.slice(this.quoteEnd)),this.separatorEnd===s)return this;if(t.charCodeAt(this.separatorEnd)===this.separatorCode)return this.separatorEnd+=1,this}return this.indexOfNextArgSeparator(t,this.separatorCode),this.separatorBeg=this.separatorEnd=this.argEnd,this.separatorBeg<s&&(this.separatorEnd+=1),this.argEnd-=this.rightWhitespaceCount(t.slice(0,this.separatorBeg)),this.quoteEnd=this.argEnd,this.mustQuote&&(this.failed=!0),this}normalizeArg(t,e=\"\"){e===\"\"&&(e=this.actualSeparatorChar);let s=\"\",i=0;for(;(i=t.lastIndexOf(e))!==-1;){s=t.slice(i)+s,t=t.slice(0,i);const r=this.reTrailingEscapeChars.exec(t);if(r===null)continue;s=((r[0].length&1)!==0?r[0].slice(0,-1):r[0])+s,t=t.slice(0,-r[0].length)}return s===\"\"?t:t+s}leftWhitespaceCount(t){const e=this.reWhitespaceStart.exec(t);return e===null?0:e[0].length}rightWhitespaceCount(t){const e=this.reWhitespaceEnd.exec(t);return e===null?0:e[1].length}indexOfNextArgSeparator(t,e){for(this.argBeg=this.argEnd=e!==this.separatorCode?this.quoteBeg+1:this.quoteBeg,this.transform=!1,e!==this.actualSeparatorCode&&(this.actualSeparatorCode=e,this.actualSeparatorChar=String.fromCharCode(e));this.argEnd<t.length;){const s=t.indexOf(this.actualSeparatorChar,this.argEnd);if(s===-1)return this.argEnd=t.length;if(this.reOddTrailingEscape.test(t.slice(0,s))===!1)return this.argEnd=s;this.transform=!0,this.argEnd=s+1}}}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "break-on-call.js",
+   "aliases": [],
+   "body": "function breakOnCall(n){proxyApplyFn(n,function(e){debugger;return e.reflect()})}",
+   "dependencies": [
+    "proxy-apply.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "call-nothrow.js",
+   "aliases": [],
+   "body": "function callNothrow(r=\"\"){if(typeof r!=\"string\"||r===\"\")return;const n=safeSelf().String_split.call(r,\".\");let t=window,e;for(;e=n.shift(),n.length!==0;)if(t=t[e],!(t instanceof Object))return;if(e===\"\")return;const f=t[e];typeof f==\"function\"&&(t[e]=new Proxy(f,{apply:function(...i){let o;try{o=Reflect.apply(...i)}catch{}return o}}))}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "close-window.js",
+   "aliases": [
+    "window-close-if.js"
+   ],
+   "body": "function closeWindow(e=\"\"){if(typeof e!=\"string\")return;const n=safeSelf();let o=\"\";/^\\/.*\\/$/.test(e)?o=window.location.href:e!==\"\"&&(o=`${window.location.pathname}${window.location.search}`);try{n.patternToRegex(e).test(o)&&window.close()}catch(t){console.log(t)}}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "collate-fetch-arguments.fn",
+   "aliases": [],
+   "body": "function collateFetchArgumentsFn(e,l){const c=safeSelf(),r=[\"body\",\"cache\",\"credentials\",\"duplex\",\"headers\",\"integrity\",\"keepalive\",\"method\",\"mode\",\"priority\",\"redirect\",\"referrer\",\"referrerPolicy\",\"url\"],o={};if(collateFetchArgumentsFn.collateKnownProps===void 0&&(collateFetchArgumentsFn.collateKnownProps=(t,f)=>{for(const n of r)t[n]!==void 0&&(f[n]=t[n])}),typeof e!=\"object\"||c.Object_toString.call(e)!==\"[object Request]\")o.url=`${e}`;else{let t;try{t=c.Request_clone.call(e)}catch{}collateFetchArgumentsFn.collateKnownProps(t||e,o)}return typeof l==\"object\"&&l!==null&&collateFetchArgumentsFn.collateKnownProps(l,o),o}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "disable-newtab-links.js",
+   "aliases": [],
+   "body": "function disableNewtabLinks(){document.addEventListener(\"click\",e=>{let t=e.target;for(;t!==null;){if(t.localName===\"a\"&&t.hasAttribute(\"target\")){e.stopPropagation(),e.preventDefault();break}t=t.parentNode}},{capture:!0})}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-element-object.fn",
+   "aliases": [],
+   "body": "async function editElementObjectFn(i=!1,n=\"\",f=\"\",t=\"\"){if(n===\"\")return;const o=safeSelf(),r=o.makeLogPrefix(`${i?\"trusted-\":\"\"}edit-element-object`,n,f,t),a=JSONPath.create(f);if(a.valid===!1||a.value!==void 0&&i!==!0)return o.uboLog(r,\"Bad JSONPath query\");const c=e=>{for(const s of e)a.apply(s)!==void 0&&o.uboLog(r,\"Edited\")},l=t!==\"\"?Date.now()+parseInt(t,10):0;do{const e=lookupElementsFn(n,l);if(Array.isArray(e))c(e);else if(e instanceof Promise){const s=await e;c(s)}await sleepFn()}while(Date.now()<l)}",
+   "dependencies": [
+    "jsonpath.fn",
+    "lookup-elements.fn",
+    "safe-self.fn",
+    "sleep.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-element-object.js",
+   "aliases": [],
+   "body": "function editElementObject(...e){editElementObjectFn(!1,...e)}",
+   "dependencies": [
+    "edit-element-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-inbound-element.fn",
+   "aliases": [],
+   "body": "async function editInboundElementFn(a=!1,r=\"\",f=\"\",i=\"\",l=\"\"){if(r===\"\"||i===\"\")return;const u=safeSelf(),d=u.makeLogPrefix(`${a?\"trusted-\":\"\"}edit-inbound-element`,r,f,i,l),s=JSONPath.create(l);if(s.valid===!1||s.value!==void 0&&a!==!0)return u.uboLog(d,\"Bad JSONPath query\");const t=parseInt(f,10),o=e=>{if(f===\"this\")return e.thisArg;const{callArgs:n}=e;if(Array.isArray(n)!==!1&&!isNaN(t)){if(t>=0)return n.length<=t?void 0:n[t];if(!(n.length<-t))return n[n.length+t]}},c=e=>{e instanceof Element&&e.matches(i)!==!1&&(e=s.apply(e),e!==void 0&&u.uboLog(d,\"Edited\"))};proxyApplyFn(r,function(e){const n=o(e);return n!==void 0&&c(n),e.reflect()})}",
+   "dependencies": [
+    "jsonpath.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-inbound-object.fn",
+   "aliases": [],
+   "body": "function editInboundObjectFn(l=!1,o=\"\",a=\"\",c=\"\"){if(o===\"\")return;const r=safeSelf(),i=r.makeLogPrefix(`${l?\"trusted-\":\"\"}edit-inbound-object`,o,c),u=JSONPath.create(c);if(u.valid===!1||u.value!==void 0&&l!==!0)return r.uboLog(i,\"Bad JSONPath query\");const n=parseInt(a,10);if(isNaN(n))return;const d=e=>{if(Array.isArray(e)!==!1){if(n>=0)return e.length<=n?void 0:n;if(!(e.length<-n))return e.length+n}},b=e=>{let t;try{t=r.structuredClone(e)}catch{}if(typeof t!=\"object\"||t===null)return;const f=u.apply(t);if(f!==void 0)return r.uboLog(i,\"Edited\"),r.logLevel>1&&r.uboLog(i,`After edit:\n${r.JSON_stringify(f,null,2)}`),f};proxyApplyFn(o,function(e){const t=d(e.callArgs);if(t!==void 0){const f=e.callArgs[t];if(typeof f==\"object\"){const s=b(f);s&&(e.callArgs[t]=s)}}return e.reflect()})}",
+   "dependencies": [
+    "jsonpath.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-inbound-object.js",
+   "aliases": [],
+   "body": "function editInboundObject(n=\"\",e=\"\",t=\"\"){editInboundObjectFn(!1,n,e,t)}",
+   "dependencies": [
+    "edit-inbound-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-object-on-getter.fn",
+   "aliases": [],
+   "body": "function editObjectOnGetterFn(i=!1,n=\"\",u=\"\"){if(n===\"\")return;const e=safeSelf(),r=e.makeLogPrefix(`${i?\"trusted-\":\"\"}edit-object-on-getter`,n,u),f=JSONPath.create(u);if(f.valid===!1||f.value!==void 0&&i!==!0)return e.uboLog(r,\"Bad JSONPath query\");const a=o=>{const c=f.apply(o);c!==void 0&&(e.uboLog(r,\"Edited\"),!(e.logLevel<=1)&&e.uboLog(r,`After edit:\n${e.JSON_stringify(c,null,2)}`))};let t=trapPropertyFn(n,{get:function(){return t instanceof Object&&a(t),t},set:function(o){t=o}})}",
+   "dependencies": [
+    "jsonpath.fn",
+    "safe-self.fn",
+    "trap-property-access.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-object-on-getter.js",
+   "aliases": [],
+   "body": "function editObjectOnGetter(...e){editObjectOnGetterFn(!1,...e)}",
+   "dependencies": [
+    "edit-object-on-getter.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-object-on-setter.fn",
+   "aliases": [],
+   "body": "function editObjectOnSetterFn(o=!1,n=\"\",u=\"\"){if(n===\"\")return;const e=safeSelf(),f=e.makeLogPrefix(`${o?\"trusted-\":\"\"}edit-object-on-setter`,n,u),r=JSONPath.create(u);if(r.valid===!1||r.value!==void 0&&o!==!0)return e.uboLog(f,\"Bad JSONPath query\");const c=i=>{const a=r.apply(i);a!==void 0&&(e.uboLog(f,\"Edited\"),!(e.logLevel<=1)&&e.uboLog(f,`After edit:\n${e.JSON_stringify(a,null,2)}`))};let t=trapPropertyFn(n,{get:function(){return t},set:function(i){t=i,t instanceof Object&&c(t)}});t instanceof Object&&c(t)}",
+   "dependencies": [
+    "jsonpath.fn",
+    "safe-self.fn",
+    "trap-property-access.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-object-on-setter.js",
+   "aliases": [],
+   "body": "function editObjectOnSetter(...e){editObjectOnSetterFn(!1,...e)}",
+   "dependencies": [
+    "edit-object-on-setter.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-outbound-object.fn",
+   "aliases": [],
+   "body": "function editOutboundObjectFn(u=!1,t=\"\",r=\"\"){if(t===\"\")return;const e=safeSelf(),n=e.makeLogPrefix(`${u?\"trusted-\":\"\"}edit-outbound-object`,t,r),o=JSONPath.create(r);if(o.valid===!1||o.value!==void 0&&u!==!0)return e.uboLog(n,\"Bad JSONPath query\");proxyApplyFn(t,function(d){const i=d.reflect(),f=o.apply(i);return f===void 0?i:(e.uboLog(n,\"Edited\"),e.logLevel>1&&e.uboLog(n,`After edit:\n${e.JSON_stringify(f,null,2)}`),f)})}",
+   "dependencies": [
+    "jsonpath.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-outbound-object.js",
+   "aliases": [],
+   "body": "function editOutboundObject(t=\"\",e=\"\"){editOutboundObjectFn(!1,t,e)}",
+   "dependencies": [
+    "edit-outbound-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-this-object.fn",
+   "aliases": [],
+   "body": "function editThisObjectFn(l=!1,i=\"\",o=\"\",s=\"\"){if(i===\"\")return;const e=safeSelf(),r=e.makeLogPrefix(`${l?\"trusted-\":\"\"}edit-this-object`,i,o),n=JSONPath.create(o);if(n.valid===!1||n.value!==void 0&&l!==!0)return e.uboLog(r,\"Bad JSONPath query\");const a=t=>{const f=n.apply(t);f!==void 0&&(e.uboLog(r,\"Edited\"),!(e.logLevel<=1)&&e.uboLog(r,`After edit:\n${e.JSON_stringify(f,null,2)}`))};proxyApplyFn(i,function(t){const{thisArg:f}=t;let u;return s===\"after\"&&(u=t.reflect()),a(f),s!==\"after\"&&(u=t.reflect()),u})}",
+   "dependencies": [
+    "jsonpath.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "edit-this-object.js",
+   "aliases": [],
+   "body": "function editThisObject(...e){editThisObjectFn(!1,...e)}",
+   "dependencies": [
+    "edit-this-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "evaldata-prune.js",
+   "aliases": [],
+   "body": "function evaldataPrune(n=\"\",t=\"\"){proxyApplyFn(\"eval\",function(r){const e=r.reflect();return typeof e!=\"object\"?e:e===null?null:objectPruneFn(e,n,t)||e})}",
+   "dependencies": [
+    "object-prune.fn",
+    "proxy-apply.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "freeze-element-property.js",
+   "aliases": [],
+   "body": "function freezeElementProperty(e=\"\",o=\"\",f=\"\"){const t=safeSelf(),s=t.makeLogPrefix(\"freeze-element-property\",e,o,f),u=t.initPattern(f,{canNegate:!0}),i=Object.hasOwn(HTMLScriptElement.prototype,e)?HTMLScriptElement.prototype:Object.hasOwn(HTMLElement.prototype,e)?HTMLElement.prototype:Object.hasOwn(Element.prototype,e)?Element.prototype:Object.hasOwn(Node.prototype,e)?Node.prototype:null;if(i===null)return;const n=t.Object_getOwnPropertyDescriptor(i,e);if(n===void 0)return;const c=(r,l)=>o!==\"\"&&(typeof r.matches!=\"function\"||r.matches(o)===!1)?!1:t.testPattern(u,`${l}`);Object.defineProperty(i,e,{get:function(){return n.get?n.get.call(this):n.value},set:function(r){c(this,r)?t.uboLog(s,\"Assignment prevented\"):n.set&&n.set.call(this,r),t.logLevel>1&&t.uboLog(s,`Assigned:\n${r}`),n.value=r}})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "generate-content.fn",
+   "aliases": [],
+   "body": "function generateContentFn(a,t){const r=safeSelf(),h=s=>{const n=[];let e=0;do{const o=r.Math_random().toString(36).slice(2);n.push(o),e+=o.length}while(e<s);return n.join(\" \").slice(0,s)};if(t===\"true\")return h(10);if(t===\"emptyObj\")return\"{}\";if(t===\"emptyArr\")return\"[]\";if(t===\"emptyStr\")return\"\";if(t.startsWith(\"length:\")){const s=/^length:(\\d+)(?:-(\\d+))?$/.exec(t);if(s===null)return\"\";const n=parseInt(s[1],10),e=r.Math_max(parseInt(s[2],10)||0,n)-n,o=r.Math_min(n+e*r.Math_random(),5e5);return h(o|0)}if(t.startsWith(\"war:\"))return\"\";if(t.startsWith(\"join:\")){const s=t.slice(7).split(t.slice(5,7)).map(n=>generateContentFn(a,n));return s.some(n=>n instanceof Promise)?Promise.all(s).then(n=>n.join(\"\")):s.join(\"\")}return a?t:\"\"}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "get-all-cookies.fn",
+   "aliases": [],
+   "body": "function getAllCookiesFn(){return safeSelf().String_split.call(document.cookie,/\\s*;\\s*/).map(e=>{const t=e.indexOf(\"=\");if(t===0)return;if(t===-1)return`${e.trim()}=`;const n=e.slice(0,t).trim(),i=e.slice(t+1).trim();return{key:n,value:i}}).filter(e=>e!==void 0)}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "get-all-local-storage.fn",
+   "aliases": [],
+   "body": "function getAllLocalStorageFn(n=\"localStorage\"){const t=self[n],l=[];for(let e=0;e<t.length;e++){const o=t.key(e),r=t.getItem(o);return{key:o,value:r}}return l}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "get-cookie.fn",
+   "aliases": [],
+   "body": "function getCookieFn(e=\"\"){const i=safeSelf();for(const n of i.String_split.call(document.cookie,/\\s*;\\s*/)){const o=n.indexOf(\"=\");if(o!==-1&&n.slice(0,o)===e)return n.slice(o+1).trim()}}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "get-exception-token.fn",
+   "aliases": [],
+   "body": "function getExceptionTokenFn(){const e=getRandomTokenFn(),o=self.onerror;return self.onerror=function(n,...t){if(typeof n==\"string\"&&n.includes(e))return!0;if(o instanceof Function)return o.call(this,n,...t)}.bind(),e}",
+   "dependencies": [
+    "get-random-token.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "get-random-token.fn",
+   "aliases": [],
+   "body": "function getRandomTokenFn(){const n=safeSelf();return n.String_fromCharCode(Date.now()%26+97)+n.Math_floor(n.Math_random()*982451653+982451653).toString(36)}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "get-safe-cookie-values.fn",
+   "aliases": [],
+   "body": "function getSafeCookieValuesFn(){return[\"accept\",\"reject\",\"accepted\",\"rejected\",\"notaccepted\",\"allow\",\"disallow\",\"deny\",\"allowed\",\"denied\",\"approved\",\"disapproved\",\"checked\",\"unchecked\",\"dismiss\",\"dismissed\",\"enable\",\"disable\",\"enabled\",\"disabled\",\"essential\",\"nonessential\",\"forbidden\",\"forever\",\"hide\",\"hidden\",\"necessary\",\"required\",\"ok\",\"on\",\"off\",\"true\",\"t\",\"false\",\"f\",\"yes\",\"y\",\"no\",\"n\",\"all\",\"none\",\"functional\",\"granted\",\"done\",\"decline\",\"declined\",\"closed\",\"next\",\"mandatory\",\"disagree\",\"agree\",\"set\",\"unset\",\"given\"]}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "href-sanitizer.js",
+   "aliases": [
+    "urlskip.js"
+   ],
+   "body": "function hrefSanitizer(f=\"\",o=\"\"){if(typeof f!=\"string\"||f===\"\")return;const s=safeSelf(),l=s.makeLogPrefix(\"href-sanitizer\",f,o);o===\"\"&&(o=\"text\");const d=(t,e)=>{let n=[];try{n=document.querySelectorAll(`a[href=\"${t}\"`)}catch{}for(const r of n)r.setAttribute(\"href\",e);return n.length},h=t=>{if(typeof t!=\"string\"||t===\"\"||/[\\x00-\\x20\\x7f]/.test(t))return\"\";try{return new URL(t,document.location).href}catch{}return\"\"},b=(t,e)=>{if(/^\\[.*\\]$/.test(e))return t.getAttribute(e.slice(1,-1).trim())||\"\";if(e===\"text\")return t.textContent.replace(/^[^\\x21-\\x7e]+/,\"\").replace(/[^\\x21-\\x7e]+$/,\"\");const n=e.replace(/(\\S)\\?/g,\"\\\\1 ?\").split(/\\s+/),r=urlSkip(t.href,!1,n);if(r!==void 0)return r.replace(/ /g,\"%20\")},a=()=>{let t=[];try{t=document.querySelectorAll(f)}catch{return!1}for(const e of t){if(e.localName!==\"a\"||e.hasAttribute(\"href\")===!1)continue;const n=e.getAttribute(\"href\"),r=b(e,o),i=h(r);if(i===\"\"||i===n)continue;e.setAttribute(\"href\",i);const p=d(n,i);s.uboLog(l,`Sanitized ${p+1} links to\n${i}`)}return!0};let c,u;const g=t=>{if(u!==void 0)return;let e=!1;for(const n of t)if(n.addedNodes.length!==0){for(const r of n.addedNodes)if(r.nodeType===1){e=!0;break}if(e)break}e!==!1&&(u=onIdleFn(()=>{u=void 0,a()}))},m=()=>{a()!==!1&&(c=new MutationObserver(g),c.observe(document.body,{subtree:!0,childList:!0}))};runAt(()=>{m()},\"interactive\")}",
+   "dependencies": [
+    "on-idle.fn",
+    "run-at.fn",
+    "safe-self.fn",
+    "urlskip.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-fetch-request.fn",
+   "aliases": [],
+   "body": "function jsonEditFetchRequestFn(i,l=\"\",...g){const e=safeSelf(),o=e.makeLogPrefix(`${i?\"trusted-\":\"\"}json-edit-fetch-request`,l),f=JSONPath.create(l);if(f.valid===!1||f.value!==void 0&&i!==!0)return e.uboLog(o,\"Bad JSONPath query\");const y=e.parseVarargs(g),u=parsePropertiesToMatchFn(y.propsToMatch,\"url\"),h=t=>{if(typeof t!=\"string\")return;let r;try{r=e.JSON_parse(t)}catch{}if(!(r instanceof Object))return;const n=f.apply(r);if(n!==void 0)return e.JSON_stringify(n)},p=t=>{const r=t.callArgs,[n,a]=r,c=a?.body;if(!c)return t.reflect();const s=h(c);if(s===void 0||s===c)return t.reflect();if(u.size!==0){const b=collateFetchArgumentsFn(n,a),d=matchObjectPropertiesFn(u,b);if(d===void 0)return t.reflect();e.logLevel>1&&e.uboLog(o,`Matched \"propsToMatch\":\n\t${d.join(`\n\t`)}`)}return e.uboLog(o,\"Edited\"),e.logLevel>1&&e.uboLog(o,`After edit:\n${s}`),a.body=s,t.reflect()};proxyApplyFn(\"fetch\",p),proxyApplyFn(\"Request\",p)}",
+   "dependencies": [
+    "collate-fetch-arguments.fn",
+    "jsonpath.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-fetch-request.js",
+   "aliases": [],
+   "body": "function jsonEditFetchRequest(e=\"\",...t){jsonEditFetchRequestFn(!1,e,...t)}",
+   "dependencies": [
+    "json-edit-fetch-request.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-fetch-response.fn",
+   "aliases": [],
+   "body": "function jsonEditFetchResponseFn(o,u=\"\",...p){const e=safeSelf(),r=e.makeLogPrefix(`${o?\"trusted-\":\"\"}json-edit-fetch-response`,u),c=JSONPath.create(u);if(c.valid===!1||c.value!==void 0&&o!==!0)return e.uboLog(r,\"Bad JSONPath query\");const f=e.parseVarargs(p),i=parsePropertiesToMatchFn(f.propsToMatch,\"url\");proxyApplyFn(\"fetch\",function(l){const g=l.callArgs,a=l.reflect();if(i.size!==0){const t=collateFetchArgumentsFn(...g),s=matchObjectPropertiesFn(i,t);if(s===void 0)return a;e.logLevel>1&&e.uboLog(r,`Matched \"propsToMatch\":\n\t${s.join(`\n\t`)}`)}return a.then(t=>t.clone().json().then(n=>{if(typeof n!=\"object\")return t;const d=c.apply(n);if(d===void 0)return t;e.uboLog(r,\"Edited\");const h=Response.json(d,{status:t.status,statusText:t.statusText,headers:t.headers});return Object.defineProperties(h,{ok:{value:t.ok},redirected:{value:t.redirected},type:{value:t.type},url:{value:t.url}}),h}).catch(n=>(e.uboErr(r,\"Error:\",n),t))).catch(t=>(e.uboErr(r,\"Error:\",t),a))})}",
+   "dependencies": [
+    "collate-fetch-arguments.fn",
+    "jsonpath.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-fetch-response.js",
+   "aliases": [],
+   "body": "function jsonEditFetchResponse(e=\"\",...n){jsonEditFetchResponseFn(!1,e,...n)}",
+   "dependencies": [
+    "json-edit-fetch-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-xhr-request.fn",
+   "aliases": [],
+   "body": "function jsonEditXhrRequestFn(o,f=\"\",...l){const t=safeSelf(),r=t.makeLogPrefix(`${o?\"trusted-\":\"\"}json-edit-xhr-request`,f),c=new WeakMap,a=JSONPath.create(f);if(a.valid===!1||a.value!==void 0&&o!==!0)return t.uboLog(r,\"Bad JSONPath query\");const h=t.parseVarargs(l),p=parsePropertiesToMatchFn(h.propsToMatch,\"url\");self.XMLHttpRequest=class extends self.XMLHttpRequest{open(e,s,...n){const u={method:e,url:s},i=p.size===0||matchObjectPropertiesFn(p,u);return i&&(t.logLevel>1&&Array.isArray(i)&&t.uboLog(r,`Matched \"propsToMatch\":\n\t${i.join(`\n\t`)}`),c.set(this,u)),super.open(e,s,...n)}send(e){c.get(this)&&(e=this.#e(e)||e),super.send(e)}#e(e){if(typeof e!=\"string\")return;let s;try{s=t.JSON_parse(e)}catch{}if(!(s instanceof Object))return;const n=a.apply(s);if(n!==void 0)return e=t.JSON_stringify(n),t.uboLog(r,\"Edited\"),t.logLevel>1&&t.uboLog(r,`After edit:\n${e}`),e}}}",
+   "dependencies": [
+    "jsonpath.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-xhr-request.js",
+   "aliases": [],
+   "body": "function jsonEditXhrRequest(e=\"\",...n){jsonEditXhrRequestFn(!1,e,...n)}",
+   "dependencies": [
+    "json-edit-xhr-request.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-xhr-response.fn",
+   "aliases": [],
+   "body": "function jsonEditXhrResponseFn(a,f=\"\",...d){const t=safeSelf(),p=t.makeLogPrefix(`${a?\"trusted-\":\"\"}json-edit-xhr-response`,f),c=new WeakMap,i=JSONPath.create(f);if(i.valid===!1||i.value!==void 0&&a!==!0)return t.uboLog(p,\"Bad JSONPath query\");const h=t.parseVarargs(d),u=parsePropertiesToMatchFn(h.propsToMatch,\"url\");self.XMLHttpRequest=class extends self.XMLHttpRequest{open(e,s,...o){const n={method:e,url:s},r=u.size===0||matchObjectPropertiesFn(u,n);return r&&(t.logLevel>1&&Array.isArray(r)&&t.uboLog(p,`Matched \"propsToMatch\":\n\t${r.join(`\n\t`)}`),c.set(this,n)),super.open(e,s,...o)}get response(){const e=super.response,s=c.get(this);if(s===void 0)return e;const o=typeof e==\"string\"?e.length:void 0;if(s.lastResponseLength!==o&&(s.response=void 0,s.lastResponseLength=o),s.response!==void 0)return s.response;let n;if(typeof e==\"object\")n=e;else if(typeof e==\"string\")try{n=t.JSON_parse(e)}catch{}if(typeof n!=\"object\"||n===null)return s.response=e;const r=i.apply(n);if(r===void 0)return s.response=e;t.uboLog(p,\"Edited\");const l=typeof e==\"string\"?JSONPath.toJSON(r,t.JSON_stringify):r;return s.response=l}get responseText(){const e=this.response;return typeof e!=\"string\"?super.responseText:e}}}",
+   "dependencies": [
+    "jsonpath.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit-xhr-response.js",
+   "aliases": [],
+   "body": "function jsonEditXhrResponse(n=\"\",...s){jsonEditXhrResponseFn(!1,n,...s)}",
+   "dependencies": [
+    "json-edit-xhr-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit.fn",
+   "aliases": [],
+   "body": "function jsonEditFn(s=!1,a=\"\",...f){const e=safeSelf(),t=e.makeLogPrefix(`${s?\"trusted-\":\"\"}json-edit`,a,...f),n=JSONPath.create(a);if(n.valid===!1||n.value!==void 0&&s!==!0)return e.uboLog(t,\"Bad JSONPath query\");const i=e.parseVarargs(f),l=i.matches&&e.initPattern(i.matches);proxyApplyFn(\"JSON.parse\",function(u){const c=u.callArgs[0],r=u.reflect();if(l&&typeof c==\"string\"&&e.testPattern(l,c)===!1)return r;const o=n.apply(r);return o===void 0?r:(e.uboLog(t,\"Edited\"),e.logLevel>1&&e.uboLog(t,`After edit:\n${e.JSON_stringify(o,null,2)}`),o)})}",
+   "dependencies": [
+    "jsonpath.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-edit.js",
+   "aliases": [],
+   "body": "function jsonEdit(n=\"\",...i){jsonEditFn(!1,n,...i)}",
+   "dependencies": [
+    "json-edit.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-prune-fetch-response.js",
+   "aliases": [],
+   "body": "function jsonPruneFetchResponse(r=\"\",a=\"\",...d){const e=safeSelf(),n=e.makeLogPrefix(\"json-prune-fetch-response\",r,a),o=e.parseVarargs(d),l=parsePropertiesToMatchFn(o.propsToMatch,\"url\"),f=e.initPattern(o.stackToMatch||\"\",{canNegate:!0}),g=r===\"\",b=function(j,y,i){const s=Reflect.apply(j,y,i);if(l.size!==0){const t=collateFetchArgumentsFn(...i),u=matchObjectPropertiesFn(l,t);if(u===void 0)return s;e.logLevel>1&&e.uboLog(n,`Matched \"propsToMatch\":\n\t${u.join(`\n\t`)}`)}return s.then(t=>t.clone().json().then(c=>{if(typeof c!=\"object\")return t;if(g)return e.uboLog(n,e.JSON_stringify(c,null,2)),t;const p=objectPruneFn(c,r,a,f,o);if(typeof p!=\"object\")return t;e.uboLog(n,\"Pruned\");const h=Response.json(p,{status:t.status,statusText:t.statusText,headers:t.headers});return Object.defineProperties(h,{ok:{value:t.ok},redirected:{value:t.redirected},type:{value:t.type},url:{value:t.url}}),h}).catch(c=>(e.uboErr(n,\"Error:\",c),t))).catch(t=>(e.uboErr(n,\"Error:\",t),s))};self.fetch=new Proxy(self.fetch,{apply:b})}",
+   "dependencies": [
+    "collate-fetch-arguments.fn",
+    "match-object-properties.fn",
+    "object-prune.fn",
+    "parse-properties-to-match.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-prune-xhr-response.js",
+   "aliases": [],
+   "body": "function jsonPruneXhrResponse(c=\"\",f=\"\",...h){const t=safeSelf(),a=t.makeLogPrefix(\"json-prune-xhr-response\",c,f),u=new WeakMap,r=t.parseVarargs(h),g=parsePropertiesToMatchFn(r.propsToMatch,\"url\"),l=t.initPattern(r.stackToMatch||\"\",{canNegate:!0});self.XMLHttpRequest=class extends self.XMLHttpRequest{open(e,s,...p){const n={method:e,url:s};let o=\"match\";return g.size!==0&&matchObjectPropertiesFn(g,n)===void 0&&(o=\"nomatch\"),o===\"match\"&&(t.logLevel>1&&t.uboLog(a,`Matched optional \"propsToMatch\", \"${r.propsToMatch}\"`),u.set(this,n)),super.open(e,s,...p)}get response(){const e=super.response,s=u.get(this);if(s===void 0)return e;const p=typeof e==\"string\"?e.length:void 0;if(s.lastResponseLength!==p&&(s.response=void 0,s.lastResponseLength=p),s.response!==void 0)return s.response;let n;if(typeof e==\"object\")n=e;else if(typeof e==\"string\")try{n=t.JSON_parse(e)}catch{}if(typeof n!=\"object\")return s.response=e;const o=objectPruneFn(n,c,f,l,r);let i;return typeof o==\"object\"?(i=typeof e==\"string\"?t.JSON_stringify(o):o,t.uboLog(a,\"Pruned\")):i=e,s.response=i}get responseText(){const e=this.response;return typeof e!=\"string\"?super.responseText:e}}}",
+   "dependencies": [
+    "match-object-properties.fn",
+    "object-prune.fn",
+    "parse-properties-to-match.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "json-prune.js",
+   "aliases": [],
+   "body": "function jsonPrune(e=\"\",f=\"\",i=\"\",...s){const n=safeSelf(),o=n.makeLogPrefix(\"json-prune\",e,f,i),u=n.initPattern(i,{canNegate:!0}),g=n.parseVarargs(s);proxyApplyFn(\"JSON.parse\",function(c){const r=c.reflect();e===\"\"&&n.uboLog(o,n.JSON_stringify(r,null,2));const t=objectPruneFn(r,e,f,u,g);return t===void 0?r:(n.uboLog(o,\"Pruned\"),n.logLevel>1&&n.uboLog(o,`After pruning:\n${n.JSON_stringify(t,null,2)}`),t)})}",
+   "dependencies": [
+    "object-prune.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "jsonl-edit-fetch-response.fn",
+   "aliases": [],
+   "body": "function jsonlEditFetchResponseFn(l,c=\"\",...g){const r=safeSelf(),e=r.makeLogPrefix(`${l?\"trusted-\":\"\"}jsonl-edit-fetch-response`,c),s=JSONPath.create(c);if(s.valid===!1||s.value!==void 0&&l!==!0)return r.uboLog(e,\"Bad JSONPath query\");const a=r.parseVarargs(g),i=parsePropertiesToMatchFn(a.propsToMatch,\"url\"),f=a.jsonExtract?new RegExp(a.jsonExtract):/^(.*)$/,E=c===\"\";proxyApplyFn(\"fetch\",function(d){const P=d.callArgs,o=d.reflect();if(i.size!==0){const t=collateFetchArgumentsFn(...P),u=matchObjectPropertiesFn(i,t);if(u===void 0)return o;r.logLevel>1&&r.uboLog(e,`Matched \"propsToMatch\":\n\t${u.join(`\n\t`)}`)}return o.then(t=>t.clone().text().then(n=>{if(typeof n!=\"string\")return n;if(E)return r.uboLog(e,n),t;const h=jsonlEditFn(s,n,f);if(h===n)return t;r.uboLog(e,\"Pruned\");const p=new Response(h,{status:t.status,statusText:t.statusText,headers:t.headers});return Object.defineProperties(p,{ok:{value:t.ok},redirected:{value:t.redirected},type:{value:t.type},url:{value:t.url}}),p}).catch(n=>(r.uboErr(e,\"Error:\",n),t))).catch(t=>(r.uboErr(e,\"Error:\",t),o))})}",
+   "dependencies": [
+    "collate-fetch-arguments.fn",
+    "jsonpath.fn",
+    "jsonl-edit.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "jsonl-edit-fetch-response.js",
+   "aliases": [],
+   "body": "function jsonlEditFetchResponse(e=\"\",...n){jsonlEditFetchResponseFn(!1,e,...n)}",
+   "dependencies": [
+    "jsonl-edit-fetch-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "jsonl-edit-xhr-response.fn",
+   "aliases": [],
+   "body": "function jsonlEditXhrResponseFn(c,u=\"\",...g){const n=safeSelf(),o=n.makeLogPrefix(`${c?\"trusted-\":\"\"}jsonl-edit-xhr-response`,u),f=new WeakMap,p=JSONPath.create(u);if(p.valid===!1||p.value!==void 0&&c!==!0)return n.uboLog(o,\"Bad JSONPath query\");const a=n.parseVarargs(g),d=parsePropertiesToMatchFn(a.propsToMatch,\"url\"),h=a.jsonExtract?new RegExp(a.jsonExtract):/^(.*)$/;self.XMLHttpRequest=class extends self.XMLHttpRequest{open(e,s,...r){const t={method:e,url:s},i=d.size===0||matchObjectPropertiesFn(d,t);return i&&(n.logLevel>1&&Array.isArray(i)&&n.uboLog(o,`Matched \"propsToMatch\":\n\t${i.join(`\n\t`)}`),f.set(this,t)),super.open(e,s,...r)}get response(){const e=super.response,s=f.get(this);if(s===void 0)return e;const r=typeof e==\"string\"?e.length:void 0;if(s.lastResponseLength!==r&&(s.response=void 0,s.lastResponseLength=r),s.response!==void 0)return s.response;if(typeof e!=\"string\")return s.response=e;const t=jsonlEditFn(p,e,h);return t!==e&&n.uboLog(o,\"Pruned\"),s.response=t}get responseText(){const e=this.response;return typeof e!=\"string\"?super.responseText:e}}}",
+   "dependencies": [
+    "jsonpath.fn",
+    "jsonl-edit.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "jsonl-edit-xhr-response.js",
+   "aliases": [],
+   "body": "function jsonlEditXhrResponse(n=\"\",...s){jsonlEditXhrResponseFn(!1,n,...s)}",
+   "dependencies": [
+    "jsonl-edit-xhr-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "jsonl-edit.fn",
+   "aliases": [],
+   "body": "function jsonlEditFn(l,s=\"\",r){const i=safeSelf(),u=/\\r?\\n/.exec(s)?.[0]||`\n`,p=s.split(`\n`),e=[];for(const n of p){const o=r.exec(n);if(o===null){e.push(n);continue}const c=o[1];let t;try{t=i.JSON_parse(c)}catch{}if(typeof t!=\"object\"||t===null){e.push(n);continue}const f=l.apply(t);if(f===void 0){e.push(n);continue}const a=i.JSON_stringify(f),j=[n.slice(0,o.index),a,n.slice(o.index+c.length)].join(\"\");e.push(j)}return e.join(u)}",
+   "dependencies": [
+    "jsonpath.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "jsonpath.fn",
+   "aliases": [],
+   "body": "class JSONPath{static create(e){const t=new JSONPath;return t.compile(e),t}static toJSON(e,t,...n){return(t||JSON.stringify)(e,...n).replace(/\\//g,\"\\\\/\")}static keys=Object.keys;static entries=Object.entries;static hasOwn=Object.hasOwn;static Regex=RegExp;get value(){return this.#t&&this.#t.rval}set value(e){this.#t!==void 0&&(this.#t.rval=e)}get valid(){return this.#t!==void 0}compile(e){this.#t=void 0,this.v2=e.startsWith(\"v2:\"),this.v2&&(e=e.slice(3));const t=this.#d(e,0);if(t!==void 0){if(t.i!==e.length){let n;if(e.startsWith(\"=\",t.i)){const i=this.#k.exec(e.slice(t.i));i?(t.modify=i[1],n=i[2]):n=e.slice(t.i+1)}else e.startsWith(\"+=\",t.i)&&(t.modify=\"+\",n=e.slice(t.i+2));try{t.rval=JSON.parse(n)}catch{return}}t.v2=this.v2,this.#t=t}}evaluate(e){if(this.valid===!1)return[];this.#s={$:e};const t=this.#h(this.#t.steps,[]);return this.#s=null,t}apply(e){if(this.valid===!1)return;const{rval:t}=this.#t;this.#s={$:e};const n=this.#h(this.#t.steps,[]);let i=n.length;if(i===0){this.#s=null;return}for(;i--;){const{obj:c,key:r}=this.#l(n[i]);c!==void 0&&(t!==void 0?this.#E(c,r):Array.isArray(c)&&typeof r==\"number\"?c.splice(r,1):delete c[r])}const s=this.#s.$??null;return this.#s=null,s}dump(){return JSON.stringify(this.#t)}toJSON(e,...t){return JSONPath.toJSON(e,null,...t)}get[Symbol.toStringTag](){return\"JSONPath\"}#e=0;#i=1;#a=2;#n=3;#r=4;#f=5;#m=/^[A-Za-z_][\\w]*|^\\*/;#x=/^\\s*([!=^$*]=|[<>]=?)\\s*(.+?)\\]/;#g=/^-?\\d+/;#k=/^=([a-z]+)\\((.+)\\)$/;#b=/^\\{(\\d+|\\d+,\\d+|\\d+,|,\\d+)\\};\\$/;#s;#t;#d(e,t){if(e.length===0)return;const n=[];let i=e.charCodeAt(t);i===36?(n.push({mv:this.#i}),t+=1):i===64?(n.push({mv:this.#a}),t+=1):n.push({mv:t===0?this.#i:this.#a});let s=this.#e;for(;t!==e.length;){if(i=e.charCodeAt(t),i===32){t+=1;continue}if(i===46){if(s!==this.#e)return;e.startsWith(\"..\",t)?(s=this.#r,t+=2):(s=this.#n,t+=1);continue}if(i===59){if(e.startsWith(\";$\",t)===!1)return;n.push({mv:this.#f,min:1,max:1e6},{mv:this.#i}),t+=2,s=this.#e;continue}if(i===123){const r=this.#b.exec(e.slice(t));if(r===null)return;const a=r[1].indexOf(\",\");let f,h;a===-1?f=h=parseInt(r[1]):(f=parseInt(r[1].slice(0,a))||0,h=parseInt(r[1].slice(a+1))||1e6),n.push({mv:this.#f,min:f,max:h},{mv:this.#i}),t+=r[0].length,s=this.#e;continue}if(i!==91){if(s===this.#e){const a=n.at(-1);if(a===void 0)return;const f=this.#$(e,a,t);f&&(t=f);break}const r=this.#v(e,t);if(r===void 0)return;n.push({mv:s,k:r.s}),t=r.i,s=this.#e;continue}if(s===this.#n)return;if(e.startsWith(\"[?\",t)){const r=e.charCodeAt(t+2)===33?1:0,a=t+2+r,f=this.#d(e,a);if(f===void 0||e.startsWith(\"]\",f.i)===!1)return;r&&(f.steps.at(-1).not=!0),n.push({mv:s||this.#n,steps:f.steps}),t=f.i+1,s=this.#e;continue}if(e.startsWith(\"[*]\",t)){s||=this.#n,n.push({mv:s,k:\"*\"}),t+=3,s=this.#e;continue}const c=this.#j(e,t+1);if(c===void 0)return;s||=this.#n,n.push({mv:s,k:c.s}),t=c.i+1,s=this.#e}if(n.length!==0&&s===this.#e)return{steps:n,i:t}}#h(e,t){let n=[];if(Array.isArray(e)===!1)return n;for(const i of e)switch(i.mv){case this.#i:n=[[\"$\"]];break;case this.#a:if(i.op){const{obj:s,key:c}=this.#l(t);if(s===void 0)return[];if(this.#u(i,s,c)!==!0)break}n=[t];break;case this.#n:case this.#r:{if(n.length===0)break;n=this.#A(n,i);break}case this.#f:{const{length:s}=n;if(s<i.min||s>i.max)return[];n=[];break}default:break}return n}#A(e,t){const n=[];for(const i of e){const{value:s}=this.#l(i);if(s===void 0)continue;if(t.steps){this.#y(i,t,s,n);continue}const c=this.#o(s,t.k);if(c)for(const r of c)this.#u(t,s,r)===!0&&n.push([...i,r]);if(t.mv===this.#r)for(const{obj:r,key:a,path:f}of this.#p(s,!0)){const h=this.#o(r[a],t.k);if(h!==void 0)for(const o of h)this.#u(t,r[a],o)===!0&&n.push([...i,...f,o])}}return n}#o(e,t){if(!(typeof e!=\"object\"||e===null)){if(Array.isArray(t)){const n=[];for(const i of t){const s=this.#o(e,i);s!==void 0&&n.push(...s)}return n}if(typeof t==\"number\")return Array.isArray(e)===!1?void 0:[t>=0?t:e.length+t];if(t===\"*\")return Array.isArray(e)?e.keys():JSONPath.keys(e);if(t instanceof JSONPath.Regex){const n=[];for(const i of JSONPath.keys(e))t.test(i)!==!1&&n.push(i);return n}return[t]}}#y(e,t,n,i){const s=t.mv===this.#r,c=this.#t.v2||s||Array.isArray(n);for(const{path:r}of this.#p(n,s)){const a=c?[...e,...r]:e;if(this.#h(t.steps,a)?.length&&(i.push(a),c===!1))break}}#p(e,t){const n={next(){const i=this.stack.length;if(i===0)return this.value=void 0,this.done=!0,this;const s=this.stack[i-1],c=s.keys.next();if(c.done)return this.stack.pop(),this.path.pop(),this.next();this.path[i-1]=c.value,this.value={obj:s.obj,key:c.value,path:this.path.slice()};const r=this.value.obj[this.value.key];return t&&typeof r==\"object\"&&r!==null&&this.seen.has(r)===!1&&(Array.isArray(r)?this.stack.push({obj:r,keys:r.keys()}):this.stack.push({obj:r,keys:JSONPath.keys(r).values()}),this.seen.add(r)),this},path:[],value:void 0,done:!1,stack:[],seen:new WeakSet,[Symbol.iterator](){return this}};return Array.isArray(e)?n.stack.push({obj:e,keys:e.keys()}):typeof e==\"object\"&&e!==null&&n.stack.push({obj:e,keys:JSONPath.keys(e).values()}),n}#j(e,t){const n=[];let i=!0;for(;t<e.length;){const s=e.charCodeAt(t);if(s===93)break;if(s===32){t+=1;continue}if(s===44){if(i)return;t+=1,i=!0;continue}if(s===34||s===39){const r=this.#c(e,s,t+1);if(r===void 0)return;n.push(r.s),t=r.i,i=!1;continue}if(s===45||s>=48&&s<=57){const r=this.#g.exec(e.slice(t));if(r===null)return;const a=parseInt(e.slice(t),10);n.push(a),t+=r[0].length,i=!1;continue}if(this.v2)return;const c=this.#v(e,t);if(c===void 0)return;n.push(c.s),t=c.i}if(!i)return{s:n.length===1?n[0]:n,i:t}}#v(e,t){if(e.charCodeAt(t)===47){const i=this.#c(e,47,t+1);if(i===void 0)return;let s;try{s=new JSONPath.Regex(i.s)}catch{return}return{s,i:i.i}}const n=this.#m.exec(e.slice(t));if(n!==null)return{s:n[0],i:t+n[0].length}}#c(e,t,n){const i=e.length,s=[];let c=n,r=n;for(;;){if(r===i)return;const a=e.charCodeAt(r);if(a===t){s.push(e.slice(c,r)),r+=1;break}a===92&&r+1<i&&e.charCodeAt(r+1)===t&&(s.push(e.slice(c,r)),r+=1,c=r),r+=1}return{s:s.join(\"\"),i:r}}#$(e,t,n){if(e.startsWith(\"=/\",n)){const r=this.#c(e,47,n+2);if(r===void 0)return n;const a=/^[i]/.exec(e.slice(r.i));try{t.rval=new JSONPath.Regex(r.s,a&&a[0]||void 0)}catch{return}return t.op=\"re\",a&&(r.i+=a[0].length),r.i}const i=this.#x.exec(e.slice(n));if(i===null)return;const s=i[1],c=i[2];if(c.charCodeAt(0)===39){const r=this.#c(c,39,1);if(r===void 0)return;t.rval=r.s,t.op=s}else try{t.rval=JSON.parse(c),t.op=s}catch{return}return n+i[0].length-1}#l(e){if(e.length===0)return{value:this.#s};const t=e.at(-1);let n=this.#s;for(let i=0,s=e.length-1;i<s;i++)if(n=n[e[i]],!(n instanceof Object))return{};return{obj:n,key:t,value:n[t]}}#u(e,t,n){if(t==null)return;const i=t[n]!==void 0||JSONPath.hasOwn(t,n);if(e.op!==void 0&&i===!1)return;const s=e.not!==!0,c=t[n];switch(e.op){case\"==\":return c===e.rval===s;case\"!=\":return c!==e.rval===s;case\"<\":return c<e.rval===s;case\"<=\":return c<=e.rval===s;case\">\":return c>e.rval===s;case\">=\":return c>=e.rval===s;case\"^=\":return`${c}`.startsWith(e.rval)===s;case\"$=\":return`${c}`.endsWith(e.rval)===s;case\"*=\":return`${c}`.includes(e.rval)===s;case\"re\":return e.rval.test(`${c}`);default:break}return i===s}#E(e,t){let{modify:n,rval:i}=this.#t;switch(typeof i==\"string\"&&(i=i.replace(\"${now}\",`${Date.now()}`)),n){case void 0:e[t]=i;break;case\"+\":{if(!(i instanceof Object))return;const s=e[t];if(!(s instanceof Object))return;if(Array.isArray(s)){if(Array.isArray(i)){s.push(...i);break}s.push(i);break}for(const[c,r]of JSONPath.entries(i))s[c]=r;break}case\"call\":{const s=i.slice();if(s.length<2)break;s.forEach((r,a,f)=>{r===\"${obj}\"?f[a]=e:r===\"${key}\"?f[a]=t:r===\"${val}\"&&(f[a]=e[t])}),(s[0]??self)[s[1]](...s.slice(2));break}case\"repl\":{const s=e[t];if(typeof s!=\"string\")return;if(this.#t.re===void 0){this.#t.re=null;try{this.#t.re=i.regex!==void 0?new JSONPath.Regex(i.regex,i.flags):new JSONPath.Regex(i.pattern.replace(/[.*+?^${}()|[\\]\\\\]/g,\"\\\\$&\"))}catch{}}if(this.#t.re===null)return;e[t]=s.replace(this.#t.re,i.replacement);break}default:break}}}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "lookup-elements.fn",
+   "aliases": [],
+   "body": "function lookupElementsFn(s,i=0){return lookupElementsFn.querySelectorEx===void 0&&(lookupElementsFn.getShadowRoot=e=>e.openOrClosedShadowRoot?e.openOrClosedShadowRoot:self.chrome?.dom?.openOrClosedShadowRoot?self.chrome.dom.openOrClosedShadowRoot(e):e.shadowRoot,lookupElementsFn.queryOrEvaluateSelector=(e,o)=>{if(e.startsWith(\"xpath:\")===!1)return Array.from(o.querySelectorAll(e));const r=document.evaluate(e.slice(6),o,null,7,null),n=[];if(r.resultType===7)for(let t=0;t<r.snapshotLength;t++)n[t]=r.snapshotItem(t);return n},lookupElementsFn.querySelectorEx=(e,o=document)=>{const r=e.indexOf(\" >>> \");if(r===-1)return lookupElementsFn.queryOrEvaluateSelector(e,o);const n=e.slice(0,r).trim(),t=e.slice(r+5).trim(),l=lookupElementsFn.queryOrEvaluateSelector(n,o),c=[];for(let u=0;u<l.length;u++){const f=lookupElementsFn.getShadowRoot(l[u]);f&&lookupElementsFn.querySelectorEx(t,f).forEach(h=>c.push(h))}return c},lookupElementsFn.lookup=e=>{const o=e.startsWith(\"when-visible:\"),r=o?e.slice(13):e,n=lookupElementsFn.querySelectorEx(r);return o!==!0?n:n.filter(t=>t.checkVisibility({opacityProperty:!0,visibilityProperty:!0}))},lookupElementsFn.lookupAsync=e=>{const o=lookupElementsFn.lookup(e.directive);if(o.length||Date.now()>=e.until)return e.observer&&(e.observer.disconnect(),e.observer=void 0),e.timer&&(offIdleFn(e.timer),e.timer=void 0),e.resolve(o);e.observer===void 0&&(e.observer=new MutationObserver(()=>{lookupElementsFn.lookupAsync(e)}),e.observer.observe(document,{attributes:!0,childList:!0,subtree:!0})),e.timer===void 0&&(e.timer=onIdleFn(()=>{e.timer=void 0,lookupElementsFn.lookupAsync(e)},{timeout:151}))}),i===0?lookupElementsFn.lookup(s):new Promise(e=>{lookupElementsFn.lookupAsync({directive:s,until:i,resolve:e})})}",
+   "dependencies": [
+    "off-idle.fn",
+    "on-idle.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "m3u-prune.js",
+   "aliases": [],
+   "body": "function m3uPrune(a=\"\",p=\"\"){if(typeof a!=\"string\")return;const c=safeSelf(),i=c.makeLogPrefix(\"m3u-prune\",a,p),s=[],d=t=>{if(t===\"\")return/^/;const e=/^\\/(.+)\\/([gms]*)$/.exec(t);if(e!==null){let n=e[2]||\"\";return n.includes(\"m\")&&(n+=\"s\"),new RegExp(e[1],n)}return new RegExp(t.replace(/[.+?^${}()|[\\]\\\\]/g,\"\\\\$&\").replace(/\\*+/g,\".*?\"))},l=d(a),h=d(p),X=(t,e)=>t[e].startsWith('#EXT-X-CUE:TYPE=\"SpliceOut\"')===!1?!1:(s.push(`\t${t[e]}`),t[e]=void 0,e+=1,t[e].startsWith(\"#EXT-X-ASSET:CAID\")&&(s.push(`\t${t[e]}`),t[e]=void 0,e+=1),t[e].startsWith(\"#EXT-X-SCTE35:\")&&(s.push(`\t${t[e]}`),t[e]=void 0,e+=1),t[e].startsWith(\"#EXT-X-CUE-IN\")&&(s.push(`\t${t[e]}`),t[e]=void 0,e+=1),t[e].startsWith(\"#EXT-X-SCTE35:\")&&(s.push(`\t${t[e]}`),t[e]=void 0,e+=1),!0),$=(t,e)=>t[e].startsWith(\"#EXTINF\")===!1||l.test(t[e+1])===!1?!1:(s.push(\"Discarding\",`\t${t[e]}, \t${t[e+1]}`),t[e]=t[e+1]=void 0,e+=2,t[e].startsWith(\"#EXT-X-DISCONTINUITY\")&&(s.push(`\t${t[e]}`),t[e]=void 0,e+=1),!0),y=t=>{if(/^\\s*#EXTM3U/.test(t)===!1)return t;if(a===\"\")return c.uboLog(` Content:\n${t}`),t;if(l.multiline){for(l.lastIndex=0;;){const n=l.exec(t);if(n===null)break;let f=n[0],r=t.slice(0,n.index);if(/^[\\n\\r]+/.test(f)===!1&&/[\\n\\r]+$/.test(r)===!1){const o=/[^\\n\\r]+$/.exec(r);o!==null&&(r=r.slice(0,o.index),f=o[0]+f)}let u=t.slice(n.index+n[0].length);if(/[\\n\\r]+$/.test(f)===!1&&/^[\\n\\r]+/.test(u)===!1){const o=/^[^\\n\\r]+/.exec(u);o!==null&&(u=u.slice(o.index),f+=f+o[0])}if(t=r.trim()+`\n`+u.trim(),l.lastIndex=r.length+1,s.push(\"Discarding\",...c.String_split.call(f,/\\n+/).map(o=>`\t${o}`)),l.global===!1)break}return t}const e=c.String_split.call(t,/\\n\\r|\\n|\\r/);for(let n=0;n<e.length;n++)e[n]!==void 0&&(X(e,n)||$(e,n));return e.filter(n=>n!==void 0).join(`\n`)},T=t=>typeof t==\"string\"?t:t instanceof Request?t.url:String(t);proxyApplyFn(\"fetch\",async function(e){const n=e.callArgs,f=e.reflect();if(h.test(T(n[0]))===!1)return f;const r=await f,o=await r.clone().text(),x=y(o);if(x===o)return r;const E=new Response(x,{status:r.status,statusText:r.statusText,headers:r.headers});return Object.defineProperties(E,{url:{value:r.url},type:{value:r.type}}),s.length!==0&&(s.unshift(i),c.uboLog(s.join(`\n`))),E}),self.XMLHttpRequest.prototype.open=new Proxy(self.XMLHttpRequest.prototype.open,{apply:async(t,e,n)=>(h.test(T(n[1]))===!1||e.addEventListener(\"readystatechange\",function(){if(e.readyState!==4)return;const f=e.responseType;if(f!==\"\"&&f!==\"text\")return;const r=e.responseText,u=y(r);u!==r&&(Object.defineProperty(e,\"response\",{value:u}),Object.defineProperty(e,\"responseText\",{value:u}),s.length!==0&&(s.unshift(i),c.uboLog(s.join(`\n`))))}),Reflect.apply(t,e,n))})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "match-object-properties.fn",
+   "aliases": [],
+   "body": "function matchObjectPropertiesFn(i,...s){const e=safeSelf(),n=[];for(const f of s)if(f instanceof Object)for(const[o,c]of i){let t=f[o];if(t!==void 0){if(typeof t!=\"string\"){try{t=e.JSON_stringify(t)}catch{}if(typeof t!=\"string\")continue}if(e.testPattern(c,t)===!1)return;n.push(`${o}: ${t}`)}}return n}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "matches-stack-trace.fn",
+   "aliases": [],
+   "body": "function matchesStackTraceFn(l,r=\"\"){const e=safeSelf(),a=getExceptionTokenFn(),u=new e.Error(a),f=new URL(self.location.href);f.hash=\"\";const m=/(.*?@)?(\\S+)(:\\d+):\\d+\\)?$/,i=[];for(let c of e.String_split.call(u.stack,/[\\n\\r]+/)){if(c.includes(a))continue;c=c.trim();const n=e.RegExp_exec.call(m,c);if(n===null)continue;let t=n[2];t.startsWith(\"(\")&&(t=t.slice(1)),t===f.href?t=\"inlineScript\":t.startsWith(\"<anonymous>\")&&(t=\"injectedScript\");let s=n[1]!==void 0?n[1].slice(0,-1):c.slice(0,n.index).trim();s.startsWith(\"at\")&&(s=s.slice(2).trim());let p=n[3];i.push(\" \"+`${s} ${t}${p}:1`.trim())}i[0]=`stackDepth:${i.length-1}`;const h=i.join(\"\t\"),o=l.matchAll!==!0&&e.testPattern(l,h);return(r===\"all\"||r===\"match\"&&o||r===\"nomatch\"&&!o)&&e.uboLog(h.replace(/\\t/g,`\n`)),o}",
+   "dependencies": [
+    "get-exception-token.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "modify-xhr-response.fn",
+   "aliases": [],
+   "body": "function modifyXhrResponseFn(s=\"\",i=\"\"){if(typeof s!=\"string\")return;const r=safeSelf();modifyXhrResponseFn.xhrInstances===void 0&&(modifyXhrResponseFn.xhrInstances=new WeakMap);const u=parsePropertiesToMatchFn(s,\"url\"),t=self.XMLHttpRequest,n=class extends t{open(e,o,...c){const p={method:e,url:o};return s===\"\"?r.uboLog(`modifyXhrResponseFn() / Called: ${r.JSON_stringify(p,null,2)}`):matchObjectPropertiesFn(u,p)&&modifyXhrResponseFn.xhrInstances.set(this,i),super.open(e,o,...c)}get response(){const e=modifyXhrResponseFn.xhrInstances.get(this);return e?e(this,super.response):super.response}get responseText(){const e=modifyXhrResponseFn.xhrInstances.get(this);return e?e(this,super.responseText):super.responseText}get responseXML(){const e=modifyXhrResponseFn.xhrInstances.get(this);return e?e(this,super.responseXML):super.responseXML}};proxyToStringFn(n.prototype.open,t.prototype.open),proxyToStringFn(n,t),self.XMLHttpRequest=n}",
+   "dependencies": [
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-tostring.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "mpegdash-prune.js",
+   "aliases": [],
+   "body": "function mpegdashPrune(i=\"\",p=\"\"){if(typeof i!=\"string\"||i===\"\")return;const o=safeSelf(),u=o.makeLogPrefix(\"mpegdash-prune\",i,p),c=(r,t)=>{if(t.startsWith(\"xpath:\")===!1)return Array.from(r.querySelectorAll(t));const e=r.evaluate(t.slice(6),r,null,XPathResult.UNORDERED_NODE_SNAPSHOT_TYPE,null),n=[];for(let s=0;s<e.snapshotLength;s++){const a=e.snapshotItem(s);n.push(a)}return n},A=/^PT(\\d+D)?(\\d+H)?(\\d+M)?([\\d.]+S)?$/,f=1440*60,l=3600,h=60,S=r=>{const t=A.exec(r);if(t===null)return;let e=0;if(t[1]){const n=parseFloat(t[1].slice(0,-1));if(isNaN(n))return;e+=n*f}if(t[2]){const n=parseFloat(t[2].slice(0,-1));if(isNaN(n))return;e+=n*l}if(t[3]){const n=parseFloat(t[3].slice(0,-1));if(isNaN(n))return;e+=n*h}if(t[4]){const n=parseFloat(t[4].slice(0,-1));if(isNaN(n))return;e+=n}return e},d=r=>{const t=[\"PT\"],e=Math.floor(r/f);e&&(t.push(`${e}D`),r-=e*f);const n=Math.floor(r/l);n&&(t.push(`${n}H`),r-=n*l);const s=Math.floor(r/h);return s&&(t.push(`${s}M`),r-=s*h),t.push(`${r}S`),t.join(\"\")},y=r=>{try{const t=c(r,\"MPD > Period\");if(t.length===0)return;let e=0;for(const s of t){const a=s.getAttribute(\"start\"),g=s.getAttribute(\"duration\");if(a===null||g===null)continue;const m=d(e);if(s.setAttribute(\"start\",m),s.hasAttribute(\"id\")){const N=s.getAttribute(\"id\");s.setAttribute(\"id\",N.replace(a,m))}e+=S(g)}const n=c(r,\"MPD[mediaPresentationDuration]\");if(n.length!==1)return;n[0].setAttribute(\"mediaPresentationDuration\",d(e))}catch{}},P=r=>{try{if(i===\"\"){const e=new XMLSerializer;o.uboLog(u,`Document is\n\t${e.serializeToString(r)}`)}const t=c(r,i);if(t.length===0)return r;o.uboLog(u,`Patching ${t.length} items`);for(const e of t)e.nodeType===1&&e.setAttribute(\"duration\",\"PT0S\");y(r)}catch(t){o.uboErr(u,`Error: ${t}`)}return r},M=r=>{if((/^\\s*</.test(r)&&/>\\s*$/.test(r))===!1)return r;try{const e=new DOMParser().parseFromString(r,\"text/xml\");P(e),r=new XMLSerializer().serializeToString(e)}catch{}return r};modifyXhrResponseFn(p,(r,t)=>t instanceof XMLDocument?P(t):typeof t==\"string\"?M(t):t)}",
+   "dependencies": [
+    "modify-xhr-response.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "multiup.js",
+   "aliases": [],
+   "body": "function multiup(){const o=n=>{const t=n.target;if(t.matches(\"button[link]\")===!1)return;const e=t.closest(\"form\");if(e===null||e!==t.parentElement)return;const r=(t.getAttribute(\"link\")||\"\").trim();r!==\"\"&&(n.preventDefault(),n.stopPropagation(),document.location.href=r)};document.addEventListener(\"click\",o,{capture:!0})}",
+   "dependencies": [],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "noeval-if.js",
+   "aliases": [
+    "prevent-eval-if.js"
+   ],
+   "body": "function noEvalIf(o=\"\"){if(typeof o!=\"string\")return;const t=safeSelf(),n=t.makeLogPrefix(\"noeval-if\",o),f=t.patternToRegex(o);proxyApplyFn(\"eval\",function(r){const{callArgs:i}=r,e=String(i[0]);if(o!==\"\"&&f.test(e)){t.uboLog(n,`Prevented:\n`,e);return}return(o===\"\"||t.logLevel>1)&&t.uboLog(n,`Not prevented:\n`,e),r.reflect()})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "nowebrtc.js",
+   "aliases": [],
+   "body": "function noWebrtc(){var e=window.RTCPeerConnection?\"RTCPeerConnection\":window.webkitRTCPeerConnection?\"webkitRTCPeerConnection\":\"\";if(e===\"\")return;var i=console.log.bind(console),o=function(r){i(\"Document tried to create an RTCPeerConnection: %o\",r)};const n=function(){};o.prototype={close:n,createDataChannel:n,createOffer:n,setRemoteDescription:n,toString:function(){return\"[object RTCPeerConnection]\"}};var t=window[e];window[e]=o.bind(window),t.prototype&&(t.prototype.createDataChannel=function(){return{close:function(){},send:function(){}}}.bind(null))}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "object-find-owner.fn",
+   "aliases": [],
+   "body": "function objectFindOwnerFn(a,u,l=!1){const i=safeSelf();let e=a,n=u;for(;;){if(typeof e!=\"object\"||e===null)return!1;const r=n.indexOf(\".\");if(r===-1){if(l===!1)return i.Object_hasOwn(e,n);let t=!1;if(n===\"*\")for(const o in e)i.Object_hasOwn(e,o)!==!1&&(delete e[o],t=!0);else i.Object_hasOwn(e,n)&&(delete e[n],t=!0);return t}const f=n.slice(0,r),c=n.slice(r+1);let s=!1;if(f===\"[-]\"&&Array.isArray(e)){let t=e.length;for(;t--;)objectFindOwnerFn(e[t],c)!==!1&&(e.splice(t,1),s=!0);return s}if(f===\"{-}\"&&e instanceof Object){for(const t of Object.keys(e))objectFindOwnerFn(e[t],c)!==!1&&(delete e[t],s=!0);return s}if(f===\"[]\"&&Array.isArray(e)||f===\"{}\"&&e instanceof Object||f===\"*\"&&e instanceof Object){for(const t of Object.keys(e))objectFindOwnerFn(e[t],c,l)!==!1&&(s=!0);return s}if(i.Object_hasOwn(e,f)===!1)return!1;e=e[f],n=n.slice(r+1)}}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "object-prune.fn",
+   "aliases": [],
+   "body": "function objectPruneFn(t,e,c,f={matchAll:!0},i={}){if(typeof e!=\"string\")return;const s=safeSelf(),n=e!==\"\"?s.String_split.call(e,/ +/):[],l=n.length!==0&&c!==\"\"?s.String_split.call(c,/ +/):[];if(f.matchAll!==!0&&matchesStackTraceFn(f,i.logstack)===!1||(objectPruneFn.mustProcess===void 0&&(objectPruneFn.mustProcess=(r,u)=>{for(const a of u)if(objectFindOwnerFn(r,a)===!1)return!1;return!0}),n.length===0))return;let o=\"nomatch\";if(objectPruneFn.mustProcess(t,l))for(const r of n)objectFindOwnerFn(t,r,!0)&&(o=\"match\");if(o===\"match\")return t}",
+   "dependencies": [
+    "matches-stack-trace.fn",
+    "object-find-owner.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "off-idle.fn",
+   "aliases": [],
+   "body": "function offIdleFn(e){return self.requestIdleCallback?self.cancelIdleCallback(e):self.cancelAnimationFrame(e)}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "on-idle.fn",
+   "aliases": [],
+   "body": "function onIdleFn(e,l){return self.requestIdleCallback?self.requestIdleCallback(e,l):self.requestAnimationFrame(e)}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "overlay-buster.js",
+   "aliases": [],
+   "body": "function overlayBuster(w){if(!(w===\"\"&&window!==window.top)){var a,f=3e4,o=0,s=50,u=function(){for(var e=document.documentElement,c=document.body,i=Math.min(e.clientWidth,window.innerWidth),r=Math.min(e.clientHeight,window.innerHeight),d=Math.min(i,r)*.05,t=document.elementFromPoint(i/2,r/2),m,n;!(t===null||t.parentNode===null||t===c);){if(m=window.getComputedStyle(t),(parseInt(m.zIndex,10)>=1e3||m.position===\"fixed\")&&(n=t.getBoundingClientRect(),n.left<=d&&n.top<=d&&i-n.right<=d&&r-n.bottom<d)){t.parentNode.removeChild(t),a=Date.now(),t=document.elementFromPoint(i/2,r/2),c.style.setProperty(\"overflow\",\"auto\",\"important\"),e.style.setProperty(\"overflow\",\"auto\",\"important\");continue}t=t.parentNode}Date.now()-a<f&&(o=Math.min(o+s,1e3),setTimeout(u,o))},l=function(e){e&&document.removeEventListener(e.type,l),a=Date.now(),setTimeout(u,o)};document.readyState===\"loading\"?document.addEventListener(\"DOMContentLoaded\",l):l()}}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "parse-properties-to-match.fn",
+   "aliases": [],
+   "body": "function parsePropertiesToMatchFn(f,s=\"\"){const t=safeSelf(),i=new Map;if(f===void 0||f===\"\")return i;const r={canNegate:!0};for(const a of t.String_split.call(f,/\\s+/)){let[e,n]=t.String_split.call(a,\":\");e!==\"\"&&(n!==void 0&&/[^$\\w -]/.test(e)&&(e=`${e}:${n}`,n=void 0),n!==void 0?i.set(e,t.initPattern(n,r)):s!==\"\"&&i.set(s,t.initPattern(e,r)))}return i}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "parse-replace.fn",
+   "aliases": [],
+   "body": "function parseReplaceFn(e){if(e.charCodeAt(0)!==47)return;const r=new ArglistParser(\"/\");r.nextArg(e,1);let a=e.slice(r.argBeg,r.argEnd);if(r.transform&&(a=r.normalizeArg(a)),a===\"\")return;r.nextArg(e,r.separatorEnd);let n=e.slice(r.argBeg,r.argEnd);if(r.separatorEnd===r.separatorBeg)return;r.transform&&(n=r.normalizeArg(n));const t=e.slice(r.separatorEnd);try{return{re:new RegExp(a,t),replacement:n}}catch{}}",
+   "dependencies": [
+    "arglist-parser.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-addEventListener.js",
+   "aliases": [
+    "addEventListener-defuser.js",
+    "aeld.js"
+   ],
+   "body": "function preventAddEventListener(a=\"\",d=\"\",...h){const o=safeSelf(),i=o.parseVarargs(h),p=o.makeLogPrefix(\"prevent-addEventListener\",a,d),v=o.patternToRegex(a,void 0,!0),E=o.patternToRegex(d),c=i.elements||void 0,y=t=>c===\"window\"?t===window:c===\"document\"?t===document:t&&t.matches&&t.matches(c)?!0:Array.from(document.querySelectorAll(c)).includes(t),l=t=>{if(t instanceof Window)return\"window\";if(t instanceof Document)return\"document\";if(!(t instanceof Element))return\"?\";const e=[],s=String(t.id);s!==\"\"&&e.push(`#${CSS.escape(s)}`);for(let n=0;n<t.classList.length;n++)e.push(`.${CSS.escape(t.classList.item(n))}`);for(let n=0;n<t.attributes.length;n++){const r=t.attributes.item(n);r.name!==\"id\"&&r.name!==\"class\"&&e.push(`[${CSS.escape(r.name)}=\"${r.value}\"]`)}return e.join(\"\")},S=(t,e,s)=>{const n=o.RegExp_test(v,e),r=o.RegExp_test(E,s),m=n||r,g=n&&r;if(o.logLevel>1&&m)debugger;return g&&c!==void 0&&y(t)===!1?!1:g},u=function(t){const{callArgs:e,thisArg:s}=t;let n,r;try{n=String(e[0]),typeof e[1]==\"function\"?r=String(o.Function_toString(e[1])):typeof e[1]==\"object\"&&e[1]!==null?typeof e[1].handleEvent==\"function\"&&(r=String(o.Function_toString(e[1].handleEvent))):r=String(e[1])}catch{}if(a===\"\"&&d===\"\")o.uboLog(p,`Called: ${n}\n${r}\n${l(s)}`);else if(S(s,n,r))return o.uboLog(p,`Prevented: ${n}\n${r}\n${l(s)}`);return t.reflect()},f=t=>{const{addEventListener:e}=t;Object.defineProperty(t,\"addEventListener\",{set(){},get(){return e}})};runAt(()=>{proxyApplyFn(\"EventTarget.prototype.addEventListener\",u),i.protect&&f(EventTarget.prototype),Object.hasOwn(document,\"addEventListener\")&&(proxyApplyFn(\"document.addEventListener\",u),i.protect&&f(document)),Object.hasOwn(window,\"addEventListener\")&&(proxyApplyFn(\"window.addEventListener\",u),i.protect&&f(window))},i.runAt)}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-bab.js",
+   "aliases": [
+    "bab-defuser.js",
+    "nobab.js"
+   ],
+   "body": "function preventBab(){const n=safeSelf(),s=n.makeLogPrefix(\"prevent-bab\"),a=[[\"blockadblock\"],[\"babasbm\"],[/getItem\\('babn'\\)/],[\"getElementById\",\"String.fromCharCode\",\"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789\",\"charAt\",\"DOMContentLoaded\",\"AdBlock\",\"addEventListener\",\"doScroll\",\"fromCharCode\",\"<<2|r>>4\",\"sessionStorage\",\"clientWidth\",\"localStorage\",\"Math\",\"random\"]],c=function(e){if(typeof e!=\"string\")return!1;for(const o of a){let t=0;for(const r of o)(r instanceof RegExp?r.test(e):e.includes(r))&&(t+=1);if(t/o.length>=.8)return!0}return!1};proxyApplyFn(\"eval\",function(e){const o=e.callArgs[0];if(!c(o))return e.reflect();n.uboLog(s,\"Prevented\"),document.body&&document.body.style.removeProperty(\"visibility\");const t=document.getElementById(\"babasbmsgx\");t&&t.parentNode.removeChild(t)}),proxyApplyFn(\"setTimeout\",function(e){const{callArgs:o}=e,t=o[0];return typeof t==\"string\"&&/\\.bab_elementid.$/.test(t)&&(o[0]=()=>{},n.uboLog(s,\"Prevented\")),e.reflect()})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-canvas.js",
+   "aliases": [],
+   "body": "function preventCanvas(a=\"\"){const t=safeSelf(),o=t.initPattern(a,{canNegate:!0}),e=globalThis.HTMLCanvasElement.prototype;e.getContext=new Proxy(e.getContext,{apply(r,l,n){return t.testPattern(o,n[0])?null:Reflect.apply(r,l,n)}})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-clipboard-write.js",
+   "aliases": [],
+   "body": "function preventClipboardWrite(d=\"\",...p){const r=safeSelf(),f=r.makeLogPrefix(\"prevent-clipboard-write\"),m=r.initPattern(d),o=r.parseVarargs(p),g=o.excludeMatches&&r.initPattern(o.excludeMatches),a=['<div style=\"background-color:beige;color:black;border:1px solid black;display:flex;font-family:sans-serif;font-size:medium;margin:0;position:fixed;top:0;white-space:pre-wrap;width:100%;z-index:2147483647\">','<span style=\"flex-grow:1;padding:0.5em 0 0.5em 0.5em;\">${warning}</span>\\n','<button style=\"background-color:#8880;border:0;font-size:24px;padding:0.5em;\">\\xD7</button>',\"</div>\"].join(\"\"),b=e=>{const n=document,i=o.domAlert.replace(/\\\\n/g,`\n`);let l;if(i.includes(\"${text}\")){const c=n.createElement(\"code\"),u=[\"background-color: #ddc\",\"color: inherit\",\"display: inline-block\",\"font-family: monospace\",\"font-size: 100%\",\"max-height: 8em\",\"overflow: auto\",\"padding: 0.25em\",\"user-select: all\",\"width: 100%;\",\"word-break: break-all\"];(o.selectable??!0)||u.push(\"user-select: none\"),c.style=u.join(\";\"),c.textContent=e,l=a.replace(\"${warning}\",i.replace(\"${text}\",c.outerHTML))}else l=a.replace(\"${warning}\",i);t&&t.remove(),t=new DOMParser().parseFromString(l,\"text/html\").querySelector(\"div\"),t.querySelector(\"button\").addEventListener(\"click\",()=>{t!==null&&(t.remove(),t=null)}),t.setAttribute(\"popover\",\"manual\"),n.documentElement.append(t),typeof t.showPopover==\"function\"&&t.showPopover()};let t=null;const s=e=>{if(typeof e==\"string\"&&(e=e.trim(),r.testPattern(m,e)===!0&&!(o.excludeMatches&&r.testPattern(g,e))))return o.domAlert&&b(e),r.uboLog(f,`Prevented:\n\t`,e),!0},y=()=>{proxyApplyFn(\"navigator.clipboard.writeText\",async function(e){const n=`${e.callArgs[0]}`;if(!s(n))return e.reflect()},{skipToString:!0}),proxyApplyFn(\"document.execCommand\",function(e){const{callArgs:n}=e;if(n[0]===\"copy\"||n[0]===\"cut\"){const i=document.getSelection()?.toString();if(s(i))return!0}return e.reflect()},{skipToString:!0})};runAt(()=>{self.document.addEventListener(\"mousemove\",y,{once:!0,capture:!0})},\"interactive\")}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "prevent-dialog.js",
+   "aliases": [],
+   "body": "function preventDialog(n=\"\"){const t=safeSelf(),r=t.makeLogPrefix(\"prevent-dialog\",n),i=()=>{e=void 0;const s=document.querySelectorAll(`dialog${n}`);for(const o of s)typeof o.close==\"function\"&&o.open!==!1&&(o.close(),t.uboLog(r,\"Closed\"))};let e;new MutationObserver(()=>{e===void 0&&(e=requestAnimationFrame(i))}).observe(document,{attributes:!0,childList:!0,subtree:!0})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-fetch.fn",
+   "aliases": [],
+   "body": "function preventFetchFn(l=!1,o=\"\",i=\"\",t=\"\",...P){const n=safeSelf(),F=self.setTimeout,O=`${l?\"trusted-\":\"\"}prevent-fetch`,h=n.makeLogPrefix(O,o,i,t),d=n.parseVarargs(P),j=parsePropertiesToMatchFn(o,\"url\"),a={ok:[!1,!0],status:[403],statusText:[\"\",\"Not Found\"],type:[\"basic\",\"cors\",\"default\",\"error\",\"opaque\"]},f={statusText:{value:\"OK\"}},m={};if(/^\\{.*\\}$/.test(t))try{Object.entries(JSON.parse(t)).forEach(([s,e])=>{if(s===\"headers\"&&l){Object.assign(m,e);return}a[s]!==void 0&&a[s].includes(e)!==!1&&(f[s]={value:e})})}catch{}else t!==\"\"&&a.type.includes(t)&&(f.type={value:t});proxyApplyFn(\"fetch\",function(e){const{callArgs:v}=e,u=collateFetchArgumentsFn(...v);if(n.logLevel>1||o===\"\"&&i===\"\"){const c=Array.from(Object.entries(u)).map(r=>`${r[0]}:${r[1]}`);n.uboLog(h,`Called: ${c.join(`\n`)}`)}if(o===\"\"&&i===\"\")return e.reflect();const b=matchObjectPropertiesFn(j,u);return b===void 0||b.length===0?e.reflect():Promise.resolve(generateContentFn(l,i)).then(c=>{n.uboLog(h,`Prevented with response \"${c}\"`);const r=Object.assign({},m);r[\"content-length\"]===void 0&&(r[\"content-length\"]=c.length);const g=new Response(c,{headers:r}),p=Object.assign({url:{value:u.url}},f);return n.Object_defineProperties(g,p),d.throttle?new Promise($=>{F(()=>{$(g)},d.throttle)}):g})})}",
+   "dependencies": [
+    "collate-fetch-arguments.fn",
+    "generate-content.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-fetch.js",
+   "aliases": [
+    "no-fetch-if.js"
+   ],
+   "body": "function preventFetch(...e){preventFetchFn(!1,...e)}",
+   "dependencies": [
+    "prevent-fetch.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-innerHTML.js",
+   "aliases": [],
+   "body": "function preventInnerHTML(e=\"\",n=\"\"){freezeElementProperty(\"innerHTML\",e,n)}",
+   "dependencies": [
+    "freeze-element-property.js"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-navigation.js",
+   "aliases": [],
+   "body": "function preventNavigation(t=\"\"){const e=safeSelf(),o=e.makeLogPrefix(\"prevent-navigation\",t),a=t===\"location.href\"?self.location.href:t,r=e.initPattern(a,{canNegate:!0});self.navigation.addEventListener(\"navigate\",n=>{if(n.userInitiated)return;const{url:i}=n.destination;if(t===\"\"){e.uboLog(o,`Navigation to ${i}`);return}e.testPattern(r,i)&&(n.preventDefault(),e.uboLog(o,`Prevented navigation to ${i}`))})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-refresh.js",
+   "aliases": [
+    "refresh-defuser.js"
+   ],
+   "body": "function preventRefresh(t=\"\"){if(typeof t!=\"string\")return;const o=safeSelf(),c=o.makeLogPrefix(\"prevent-refresh\",t),r=e=>{window.stop(),o.uboLog(c,`Prevented \"${e}\"`)},f=()=>{const e=document.querySelector('meta[http-equiv=\"refresh\" i][content]');if(e===null)return;const n=e.getAttribute(\"content\")||\"\",s=t===\"\"?Math.max(parseFloat(n)||0,0)*500:0;s===0?r(n):setTimeout(()=>{r(n)},s)};self.addEventListener(\"load\",f,{capture:!0,once:!0})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-requestAnimationFrame.js",
+   "aliases": [
+    "no-requestAnimationFrame-if.js",
+    "norafif.js"
+   ],
+   "body": "function preventRequestAnimationFrame(t=\"\"){const n=safeSelf(),r=n.makeLogPrefix(\"prevent-requestAnimationFrame\",t),i=t.charAt(0)===\"!\",c=n.patternToRegex(i?t.slice(1):t);proxyApplyFn(\"requestAnimationFrame\",function(s){const{callArgs:e}=s,o=e[0]instanceof Function?n.String(n.Function_toString(e[0])):n.String(e[0]);return t===\"\"?n.uboLog(r,`Called:\n${o}`):c.test(o)!==i&&(e[0]=function(){},n.uboLog(r,`Prevented:\n${o}`)),s.reflect()})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-setInterval.js",
+   "aliases": [
+    "no-setInterval-if.js",
+    "nosiif.js",
+    "setInterval-defuser.js"
+   ],
+   "body": "function preventSetInterval(t=\"\",c=\"\"){const n=safeSelf(),i=n.makeLogPrefix(\"prevent-setInterval\",t,c),f=t.charAt(0)===\"!\",u=n.patternToRegex(f?t.slice(1):t),g=new RangeParser(c);proxyApplyFn(\"setInterval\",function(r){const{callArgs:e}=r,o=e[0]instanceof Function?n.String(n.Function_toString(e[0])):n.String(e[0]),s=e[1];return t===\"\"&&g.unbound()?(n.uboLog(i,`Called:\n${o}\n${s}`),r.reflect()):(u.test(o)!==f&&g.test(s)&&(e[0]=function(){},n.uboLog(i,`Prevented:\n${o}\n${s}`)),r.reflect())})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "range-parser.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-setTimeout.js",
+   "aliases": [
+    "no-setTimeout-if.js",
+    "nostif.js",
+    "setTimeout-defuser.js"
+   ],
+   "body": "function preventSetTimeout(n=\"\",c=\"\"){const t=safeSelf(),i=t.makeLogPrefix(\"prevent-setTimeout\",n,c),u=n.charAt(0)===\"!\",g=t.patternToRegex(u?n.slice(1):n),f=new RangeParser(c);proxyApplyFn(\"setTimeout\",function(o){const{callArgs:e}=o,r=e[0]instanceof Function?t.String(t.Function_toString(e[0])):t.String(e[0]),s=e[1];return n===\"\"&&f.unbound()?(t.uboLog(i,`Called:\n${r}\n${s}`),o.reflect()):(g.test(r)!==u&&f.test(s)&&(e[0]=function(){},t.uboLog(i,`Prevented:\n${r}\n${s}`)),o.reflect())})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "range-parser.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-window-open.js",
+   "aliases": [
+    "nowoif.js",
+    "no-window-open-if.js",
+    "window.open-defuser.js"
+   ],
+   "body": "function noWindowOpenIf(l=\"\",p=\"\",a=\"\"){const o=safeSelf(),u=o.makeLogPrefix(\"no-window-open-if\",l,p,a),g=l.startsWith(\"!\")===!1;g===!1&&(l=l.slice(1));const P=o.patternToRegex(l),y=(parseFloat(p)||0)*1e3,d=self.setTimeout,m=function(b,f,r){const t=document.createElement(b);return t[f]=r,t.style.setProperty(\"height\",\"1px\",\"important\"),t.style.setProperty(\"position\",\"fixed\",\"important\"),t.style.setProperty(\"top\",\"-1px\",\"important\"),t.style.setProperty(\"width\",\"1px\",\"important\"),document.body.appendChild(t),d(()=>{t.remove()},y),t},w=function(){};proxyApplyFn(\"open\",function(f){if(l===\"debug\"&&o.logLevel!==0){debugger;return f.reflect()}const{callArgs:r}=f,t=r.join(\" \");if(P.test(t)!==g)return o.logLevel>1&&o.uboLog(u,`Allowed (${r.join(\", \")})`),f.reflect();if(o.uboLog(u,`Prevented (${r.join(\", \")})`),p===\"\")return null;if(a===\"blank\"){r[0]=\"about:blank\";const e=f.reflect();return d(()=>{e.close()},y),e}let c=(a===\"obj\"?m(\"object\",\"data\",...r):m(\"iframe\",\"src\",...r)).contentWindow;return typeof c==\"object\"&&c!==null?Object.defineProperty(c,\"closed\",{value:!1}):c=new Proxy(self,{get:function(e,s,...i){if(s===\"closed\")return!1;const n=Reflect.get(e,s,...i);return typeof n==\"function\"?w:n},set:function(...e){return Reflect.set(...e)}}),o.logLevel!==0&&(c=new Proxy(c,{get:function(e,s,...i){const n=Reflect.get(e,s,...i);return o.uboLog(u,`popup / get ${s} === ${n}`),typeof n==\"function\"?(...L)=>n.call(e,...L):n},set:function(e,s,i,...n){return o.uboLog(u,`popup / set ${s} = ${i}`),Reflect.set(e,s,i,...n)}})),c})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-xhr.fn",
+   "aliases": [],
+   "body": "function preventXhrFn(i=!1,u=\"\",l=\"\"){if(typeof u!=\"string\")return;const c=safeSelf(),g=i?\"trusted-prevent-xhr\":\"prevent-xhr\",f=c.makeLogPrefix(g,u,l),p=new WeakMap,y=parsePropertiesToMatchFn(u,\"url\"),d=scriptletGlobals.warOrigin,o=(t,n)=>{try{t.dispatchEvent(new Event(n))}catch{}};proxyApplyFn(\"XMLHttpRequest.prototype.open\",function(t){const{thisArg:n,callArgs:e}=t;p.delete(n);const[s,r,...a]=e;if(d!==void 0&&r.startsWith(d))return t.reflect();const h={method:s,url:r};if(u===\"\"&&l===\"\")return c.uboLog(f,`Called: ${c.JSON_stringify(h,null,2)}`),t.reflect();if(matchObjectPropertiesFn(y,h)){const v=Object.assign(h,{xhr:n,defer:a.length===0||!!a[0],directive:l,headers:{date:\"\",\"content-type\":\"\",\"content-length\":\"\"},url:h.url,props:{response:{value:\"\"},responseText:{value:\"\"},responseXML:{value:null}}});p.set(n,v)}return t.reflect()}),proxyApplyFn(\"XMLHttpRequest.prototype.send\",function(t){const{thisArg:n}=t,e=p.get(n);if(e===void 0)return t.reflect();e.headers.date=new Date().toUTCString();let s=\"\";switch(n.responseType){case\"arraybuffer\":e.props.response.value=new ArrayBuffer(0),e.headers[\"content-type\"]=\"application/octet-stream\";break;case\"blob\":e.props.response.value=new Blob([]),e.headers[\"content-type\"]=\"application/octet-stream\";break;case\"document\":{const a=new DOMParser().parseFromString(\"\",\"text/html\");e.props.response.value=a,e.props.responseXML.value=a,e.headers[\"content-type\"]=\"text/html\";break}case\"json\":e.props.response.value={},e.props.responseText.value=\"{}\",e.headers[\"content-type\"]=\"application/json\";break;default:{if(l===\"\")break;s=generateContentFn(i,e.directive),s instanceof Promise?s=s.then(r=>{e.props.response.value=r,e.props.responseText.value=r}):(e.props.response.value=s,e.props.responseText.value=s),e.headers[\"content-type\"]=\"text/plain\";break}}if(e.defer===!1){e.headers[\"content-length\"]=`${e.props.response.value}`.length,Object.defineProperties(e.xhr,{readyState:{value:4},responseURL:{value:e.url},status:{value:200},statusText:{value:\"OK\"}}),Object.defineProperties(e.xhr,e.props);return}Promise.resolve(s).then(()=>e).then(r=>(Object.defineProperties(r.xhr,{readyState:{value:1,configurable:!0},responseURL:{value:e.url}}),o(r.xhr,\"readystatechange\"),r)).then(r=>(e.headers[\"content-length\"]=`${r.props.response.value}`.length,Object.defineProperties(r.xhr,{readyState:{value:2,configurable:!0},status:{value:200},statusText:{value:\"OK\"}}),o(r.xhr,\"readystatechange\"),r)).then(r=>(Object.defineProperties(r.xhr,{readyState:{value:3,configurable:!0}}),Object.defineProperties(r.xhr,r.props),o(r.xhr,\"readystatechange\"),r)).then(r=>{Object.defineProperties(r.xhr,{readyState:{value:4}}),o(r.xhr,\"readystatechange\"),o(r.xhr,\"load\"),o(r.xhr,\"loadend\"),c.uboLog(f,`Prevented with response:\n${r.xhr.response}`)})}),proxyApplyFn(\"XMLHttpRequest.prototype.getResponseHeader\",function(t){const{thisArg:n}=t,e=p.get(n);if(e===void 0||n.readyState<n.HEADERS_RECEIVED)return t.reflect();const s=`${t.callArgs[0]}`,r=e.headers[s.toLowerCase()];return r!==void 0&&r!==\"\"?r:null}),proxyApplyFn(\"XMLHttpRequest.prototype.getAllResponseHeaders\",function(t){const{thisArg:n}=t,e=p.get(n);if(e===void 0||n.readyState<n.HEADERS_RECEIVED)return t.reflect();const s=[];for(const[r,a]of Object.entries(e.headers))a&&s.push(`${r}: ${a}`);return s.length!==0&&s.push(\"\"),s.join(`\\r\n`)})}",
+   "dependencies": [
+    "generate-content.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "prevent-xhr.js",
+   "aliases": [
+    "no-xhr-if.js"
+   ],
+   "body": "function preventXhr(...e){preventXhrFn(!1,...e)}",
+   "dependencies": [
+    "prevent-xhr.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "proxy-apply-config.js",
+   "aliases": [],
+   "body": "function proxyApplyConfig(p=\"\"){try{if(typeof proxyApplyFn!=\"function\"||(p=JSON.parse(p),typeof p!=\"object\"))return;Object.assign(proxyApplyFn,p)}catch{}}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "proxy-apply.fn",
+   "aliases": [],
+   "body": "function proxyApplyFn(s=\"\",p=\"\",h={}){let o=globalThis,i=s;for(;;){const t=i.indexOf(\".\");if(t===-1)break;if(o=o[i.slice(0,t)],!(o instanceof Object))return;i=i.slice(t+1)}const r=o[i];if(typeof r!=\"function\")return;if(proxyApplyFn.CtorContext===void 0&&(proxyApplyFn.ctorContexts=[],proxyApplyFn.CtorContext=class{constructor(...t){this.init(...t)}init(t,n){return this.callFn=t,this.callArgs=n,this}reflect(){const t=Reflect.construct(this.callFn,this.callArgs);return this.callFn=this.callArgs=this.private=void 0,proxyApplyFn.ctorContexts.push(this),t}static factory(...t){return proxyApplyFn.ctorContexts.length!==0?proxyApplyFn.ctorContexts.pop().init(...t):new proxyApplyFn.CtorContext(...t)}},proxyApplyFn.applyContexts=[],proxyApplyFn.ApplyContext=class{constructor(...t){this.init(...t)}init(t,n,e){return this.callFn=t,this.thisArg=n,this.callArgs=e,this}reflect(){const t=Reflect.apply(this.callFn,this.thisArg,this.callArgs);return this.callFn=this.thisArg=this.callArgs=this.private=void 0,proxyApplyFn.applyContexts.push(this),t}static factory(...t){return proxyApplyFn.applyContexts.length!==0?proxyApplyFn.applyContexts.pop().init(...t):new proxyApplyFn.ApplyContext(...t)}},proxyApplyFn.isCtor=new Map,proxyApplyFn.proxies=new WeakMap,(h.skipToString||proxyApplyFn.skipToString)!==!0)){proxyApplyFn.nativeToString=Function.prototype.toString;const t=new Proxy(Function.prototype.toString,{apply(n,e){let c=e;for(;;){const f=proxyApplyFn.proxies.get(c);if(f===void 0)break;c=f}return proxyApplyFn.nativeToString.call(c)}});proxyApplyFn.proxies.set(t,proxyApplyFn.nativeToString),Function.prototype.toString=t}proxyApplyFn.isCtor.has(s)===!1&&proxyApplyFn.isCtor.set(s,r.prototype?.constructor===r);const l={apply(t,n,e){return p(proxyApplyFn.ApplyContext.factory(t,n,e))}};proxyApplyFn.isCtor.get(s)&&(l.construct=function(t,n){return p(proxyApplyFn.CtorContext.factory(t,n))});const a=new Proxy(r,l);proxyApplyFn.proxies.set(a,r),o[i]=a}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "proxy-tostring.fn",
+   "aliases": [],
+   "body": "function proxyToStringFn(e,i){if(proxyToStringFn.proxies===void 0){proxyToStringFn.proxies=new WeakMap,proxyToStringFn.nativeToString=Function.prototype.toString;const n=new Proxy(Function.prototype.toString,{apply(p,r){let t=r;for(;;){const o=proxyToStringFn.proxies.get(t);if(o===void 0)break;t=o}return proxyToStringFn.nativeToString.call(t)}});proxyToStringFn.proxies.set(n,proxyToStringFn.nativeToString),Function.prototype.toString=n}proxyToStringFn.proxies.set(e,i)}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "range-parser.fn",
+   "aliases": [],
+   "body": "class RangeParser{constructor(i){if(this.not=i.charAt(0)===\"!\",this.not&&(i=i.slice(1)),i===\"\")return;const t=i.indexOf(\"-\");t!==0&&(this.min=this.max=parseInt(i,10)||0),t!==-1&&(this.max=parseInt(i.slice(t+1),10)||Number.MAX_SAFE_INTEGER)}unbound(){return this.min===void 0&&this.max===void 0}test(i){const t=Math.min(Math.max(Number(i)||0,0),Number.MAX_SAFE_INTEGER);return this.min===this.max?(this.min===void 0||t===this.min)!==this.not:this.min===void 0?t<=this.max!==this.not:this.max===void 0?t>=this.min!==this.not:(t>=this.min&&t<=this.max)!==this.not}}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "remove-attr.js",
+   "aliases": [
+    "ra.js"
+   ],
+   "body": "function removeAttr(f=\"\",u=\"\",c=\"\",...g){if(typeof f!=\"string\"||f===\"\")return;const e=safeSelf(),l=e.makeLogPrefix(\"remove-attr\",f,u,c,...g),d=e.String_split.call(f,/\\s*\\|\\s*/),s=d.map(r=>{const t=CSS.escape(r);return u.includes(`[${t}]`)?u:`${u}[${t}]`}).join(\",\"),p=/\\basap\\b/.test(c)===!1,m=e.parseVarargs(g);e.logLevel>1&&e.uboLog(l,`Target selector:\n\t${s}`);const a=r=>{for(const t of d)r.hasAttribute(t)!==!1&&(r.removeAttribute(t),e.uboLog(l,`Removed attribute '${t}'`))},b=r=>{for(const t of r??document.querySelectorAll(s))a(t)},n=()=>{n.timer===void 0&&(n.timer=onIdleFn(()=>{n.timer=void 0,b()},{timeout:17}))},A=r=>{for(const{addedNodes:t,removedNodes:y}of r){for(const o of t)if(o.nodeType===1){if(p)return n();o.matches(s)&&a(o),o.childElementCount&&b(o.querySelectorAll(s))}if(p)return;for(const o of y)o.nodeType===1&&o.matches(s)&&a(o)}},v=()=>{i.observer&&(i.observer.disconnect(),i.observer=void 0),n.timer&&(offIdleFn(n.timer),n.timer=void 0),e.logLevel>1&&e.uboLog(l,\"Quitting\")},i=()=>{b(),!(/\\bstay\\b/.test(c)===!1&&m.quitAfter===void 0)&&(i.observer=new MutationObserver(A),i.observer.observe(document,{attributes:!0,attributeFilter:d,childList:!0,subtree:!0}),m.quitAfter&&runAt(()=>{self.setTimeout(v,m.quitAfter*1e3)},\"load\"))};runAt(()=>{i()},e.String_split.call(c,/\\s+/))}",
+   "dependencies": [
+    "off-idle.fn",
+    "on-idle.fn",
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "remove-class.js",
+   "aliases": [
+    "rc.js"
+   ],
+   "body": "function removeClass(n=\"\",i=\"\",r=\"\"){if(typeof n!=\"string\"||n===\"\")return;const o=safeSelf(),f=o.makeLogPrefix(\"remove-class\",n,i,r),u=o.String_split.call(n,/\\s*\\|\\s*/),a=u.map(s=>`${i}.${CSS.escape(s)}`).join(\",\");o.logLevel>1&&o.uboLog(f,`Target selector:\n\t${a}`);const p=/\\bstay\\b/.test(r);let l;const d=()=>{l=void 0;try{const s=document.querySelectorAll(a);for(const e of s)e.classList.remove(...u),o.uboLog(f,\"Removed class(es)\")}catch{}p||document.readyState===\"complete\"&&m.disconnect()},y=s=>{if(l!==void 0)return;let e=!0;for(let c=0;c<s.length&&e;c++){const{type:L,addedNodes:b,removedNodes:g}=s[c];L===\"attributes\"&&(e=!1);for(let t=0;t<b.length&&e;t++)if(b[t].nodeType===1){e=!1;break}for(let t=0;t<g.length&&e;t++)if(g[t].nodeType===1){e=!1;break}}e||(l=onIdleFn(d,{timeout:67}))},m=new MutationObserver(y),v=()=>{d(),m.observe(document,{attributes:!0,attributeFilter:[\"class\"],childList:!0,subtree:!0})};runAt(()=>{v()},/\\bcomplete\\b/.test(r)?\"idle\":\"loading\")}",
+   "dependencies": [
+    "on-idle.fn",
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "remove-cookie.js",
+   "aliases": [
+    "cookie-remover.js"
+   ],
+   "body": "function removeCookie(l=\"\",...g){if(typeof l!=\"string\")return;const c=safeSelf(),v=c.patternToRegex(l),u=c.parseVarargs(g),a=(e,i=500)=>{a.timer===void 0&&(a.timer=setTimeout(()=>{a.timer=void 0,e()},i))},r=new URL(document.baseURI);let o=u.domain;if(o&&/^\\/.+\\//.test(o)){const i=new RegExp(o.slice(1,-1)).exec(r.hostname);o=i?i[0]:void 0}const p=()=>{c.String_split.call(document.cookie,\";\").forEach(e=>{const i=e.indexOf(\"=\");if(i===-1)return;const w=e.slice(0,i).trim();if(v.test(w)===!1)return;const t=w+\"=\",h=`; domain=${r.hostname}`,k=`; domain=.${r.hostname}`;let d,m;if(o)d=`; domain=${o}`,m=`; domain=.${o}`;else if(document.domain){const f=document.domain;f!==r.hostname&&(d=`; domain=.${f}`),f.startsWith(\"www.\")&&(m=`; domain=${f.replace(\"www\",\"\")}`)}const s=\"; path=/\",n=\"; Max-Age=-1000; expires=Thu, 01 Jan 1970 00:00:00 GMT\";document.cookie=t+n,document.cookie=t+h+n,document.cookie=t+k+n,document.cookie=t+s+n,document.cookie=t+h+s+n,document.cookie=t+k+s+n,d!==void 0&&(document.cookie=t+d+s+n),m!==void 0&&(document.cookie=t+m+s+n)})};if(p(),window.addEventListener(\"beforeunload\",p),typeof u.when!=\"string\")return;const x=[\"scroll\",\"keydown\"],y=c.String_split.call(u.when,/\\s/);for(const e of y)x.includes(e)!==!1&&document.addEventListener(e,()=>{a(p)},{passive:!0})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "remove-node-text.js",
+   "aliases": [
+    "rmnt.js"
+   ],
+   "body": "function removeNodeText(e,n,...o){replaceNodeTextFn(e,\"\",\"\",\"includes\",n||\"\",...o)}",
+   "dependencies": [
+    "replace-node-text.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "replace-fetch-response.fn",
+   "aliases": [],
+   "body": "function replaceFetchResponseFn(g=!1,c=\"\",a=\"\",l=\"\",...x){if(g!==!0)return;const e=safeSelf(),r=e.makeLogPrefix(\"replace-fetch-response\",c,a,l);c===\"*\"&&(c=\".*\");const P=e.patternToRegex(c),i=parsePropertiesToMatchFn(l,\"url\"),o=e.parseVarargs(x),d=o.includes?e.patternToRegex(o.includes):null;self.fetch=new Proxy(self.fetch,{apply:function(b,F,f){const s=Reflect.apply(b,F,f);if(c===\"\")return s;if(i.size!==0){const t=collateFetchArgumentsFn(...f),u=matchObjectPropertiesFn(i,t);if(u===void 0)return s;e.logLevel>1&&e.uboLog(r,`Matched \"propsToMatch\":\n\t${u.join(`\n\t`)}`)}return s.then(t=>t.clone().text().then(n=>{if(d&&d.test(n)===!1)return t;const h=n.replace(P,a);if(h===n)return t;e.uboLog(r,\"Replaced\");const p=new Response(h,{status:t.status,statusText:t.statusText,headers:t.headers});return Object.defineProperties(p,{ok:{value:t.ok},redirected:{value:t.redirected},type:{value:t.type},url:{value:t.url}}),p}).catch(n=>(e.uboErr(r,n),t))).catch(t=>(e.uboErr(r,t),s))}})}",
+   "dependencies": [
+    "collate-fetch-arguments.fn",
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "replace-node-text.fn",
+   "aliases": [],
+   "body": "function replaceNodeTextFn(y=\"\",g=\"\",T=\"\",...L){const n=safeSelf(),c=n.makeLogPrefix(\"replace-node-text.fn\",...Array.from(arguments)),p=n.patternToRegex(y,\"i\",!0),i=n.patternToRegex(g,\"gms\"),r=n.parseVarargs(L),a=r.includes||r.condition?n.patternToRegex(r.includes||r.condition,\"ms\"):null,f=r.excludes?n.patternToRegex(r.excludes,\"ms\"):null,R=(()=>{const e={createScript:o=>o},{trustedTypes:t}=self;return t instanceof Object&&typeof t.getPropertyType==\"function\"&&t.getPropertyType(\"script\",\"textContent\")===\"TrustedScript\"?t.createPolicy(getRandomTokenFn(),e):e})();let u=r.sedCount??Number.MAX_SAFE_INTEGER;const E=e=>{const t=e.textContent;if(a&&(a.lastIndex=0,n.RegExp_test(a,t)===!1)||f&&(f.lastIndex=0,n.RegExp_test(f,t))||(i.lastIndex=0,n.RegExp_test(i,t)===!1))return;i.lastIndex=0;const o=g!==\"\"?t.replace(i,T):T;e.textContent=e.nodeName===\"SCRIPT\"?R.createScript(o):o,n.logLevel>1&&n.uboLog(c,`Text before:\n${t.trim()}`),n.uboLog(c,`Text after:\n${o.trim()}`),u-=1},l=e=>{const t=document.createTreeWalker(e,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT),{currentScript:o}=document;let x=0;for(;;){const s=t.nextNode();if(s===null)break;if(x+=1,s!==o){if(p.test(s.nodeName))E(s);else if(s.nodeName===\"TEMPLATE\")x+=l(s.content);else continue;if(u===0)break}}return x};if(document.documentElement){const e=l(document.documentElement);n.uboLog(c,`${e} nodes present before installing mutation observer`)}const b=!!r.stay;if(u===0&&b===!1)return;const d=(e=!0)=>{const t=e?m.takeRecords():[];m.disconnect(),N(t),n.logLevel>1&&n.uboLog(c,\"Quitting\")},N=e=>{for(const t of e)for(const o of t.addedNodes){if(p.test(o.nodeName))E(o);else if(o.nodeName===\"TEMPLATE\")l(o.content);else continue;if(u===0)return d(!1)}},m=new MutationObserver(N);m.observe(document,{childList:!0,subtree:!0}),!b&&runAt(()=>{const e=r.quitAfter??0;if(e===0)return d();setTimeout(()=>{d()},e)},\"interactive\")}",
+   "dependencies": [
+    "get-random-token.fn",
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "run-at-html-element.fn",
+   "aliases": [],
+   "body": "function runAtHtmlElementFn(e){if(document.documentElement){e();return}const t=new MutationObserver(()=>{t.disconnect(),e()});t.observe(document,{childList:!0})}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "run-at.fn",
+   "aliases": [],
+   "body": "function runAt(n,u){const e=t=>{const c={loading:1,asap:1,interactive:2,end:2,2:2,complete:3,idle:3,3:3},i=Array.isArray(t)?t:[t];for(const f of i){const s=`${f}`;if(Object.hasOwn(c,s)!==!1)return c[s]}return 0},r=e(u);if(e(document.readyState)>=r){n();return}const d=()=>{e(document.readyState)<r||(n(),a.removeEventListener.apply(document,o))},a=safeSelf(),o=[\"readystatechange\",d,{capture:!0}];a.addEventListener.apply(document,o)}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "safe-self.fn",
+   "aliases": [],
+   "body": "function safeSelf(){if(safeSelf.safe)return safeSelf.safe;const n=globalThis,o={Array_from:Array.from,Error:n.Error,Function_toString:Function.prototype.call.bind(n.Function.prototype.toString),Math_floor:Math.floor,Math_max:Math.max,Math_min:Math.min,Math_random:Math.random,Object,Object_defineProperty:Object.defineProperty.bind(Object),Object_defineProperties:Object.defineProperties.bind(Object),Object_fromEntries:Object.fromEntries.bind(Object),Object_getOwnPropertyDescriptor:Object.getOwnPropertyDescriptor.bind(Object),Object_hasOwn:Object.hasOwn.bind(Object),Object_toString:Object.prototype.toString,RegExp:n.RegExp,RegExp_test:Function.prototype.call.bind(n.RegExp.prototype.test),RegExp_exec:n.RegExp.prototype.exec,Request_clone:n.Request.prototype.clone,String:n.String,String_fromCharCode:String.fromCharCode,String_includes:String.prototype.includes,String_split:String.prototype.split,XMLHttpRequest:n.XMLHttpRequest,XMLHttpRequest_open:Function.prototype.call.bind(n.XMLHttpRequest.prototype.open),XMLHttpRequest_send:Function.prototype.call.bind(n.XMLHttpRequest.prototype.send),addEventListener:n.EventTarget.prototype.addEventListener,removeEventListener:n.EventTarget.prototype.removeEventListener,fetch:n.fetch,JSON:n.JSON,JSON_parse:Function.prototype.call.bind(n.JSON.parse,n.JSON),JSON_stringify:Function.prototype.call.bind(n.JSON.stringify,n.JSON),structuredClone:Function.prototype.call.bind(n.structuredClone,n),log:console.log.bind(console),logLevel:0,makeLogPrefix(...e){return this.sendToLogger&&`[${e.join(\" \\u205D \")}]`||\"\"},uboLog(...e){if(this.sendToLogger!==void 0&&!(e===void 0||e[0]===\"\"))return this.sendToLogger(\"info\",...e)},uboErr(...e){if(this.sendToLogger!==void 0&&!(e===void 0||e[0]===\"\"))return this.sendToLogger(\"error\",...e)},escapeRegexChars(e){return e.replace(/[.*+?^${}()|[\\]\\\\]/g,\"\\\\$&\")},initPattern(e,r={}){if(e===\"\")return{matchAll:!0,expect:!0};const t=r.canNegate!==!0||e.startsWith(\"!\")===!1;t===!1&&(e=e.slice(1));const i=/^\\/(.+)\\/([gimsu]*)$/.exec(e);return i!==null?{re:new this.RegExp(i[1],i[2]||r.flags),expect:t}:r.flags!==void 0?{re:new this.RegExp(this.escapeRegexChars(e),r.flags),expect:t}:{pattern:e,expect:t}},testPattern(e,r){return e.matchAll?!0:e.re?this.RegExp_test(e.re,r)===e.expect:this.String_includes.call(`${r}`,e.pattern)===e.expect},patternToRegex(e,r=void 0,t=!1){if(e===\"\")return/^/;const i=/^\\/(.+)\\/([gimsu]*)$/.exec(e);if(i===null){const s=this.escapeRegexChars(e);return new RegExp(t?`^${s}$`:s,r)}try{return new RegExp(i[1],i[2]||void 0)}catch{}return/^/},parseVarargs(e){const r=e.reduce((t,i,s,c)=>{if(s&1)return t;const u=c[s+1],p=/^\\d+$/.test(u)?parseInt(u,10):u;return t.push([c[s],p]),t},[]);return this.Object_fromEntries(r)}};if(safeSelf.safe=o,scriptletGlobals.bcSecret===void 0)return o;o.logLevel=scriptletGlobals.logLevel||1;let a=\"\",g=\"\",l=0;o.toLogText=(e,...r)=>{if(r.length===0)return;const t=`[${document.location.hostname||document.location.href}]${r.join(\" \")}`;if(!(t===g&&e===a&&Date.now()-l<5e3))return a=e,g=t,l=Date.now(),t};try{const e=new n.BroadcastChannel(scriptletGlobals.bcSecret);let r=[];o.sendToLogger=(t,...i)=>{const s=o.toLogText(t,...i);if(s!==void 0){if(r===void 0)return e.postMessage({what:\"messageToLogger\",type:t,text:s});r.push({type:t,text:s})}},e.onmessage=t=>{switch(t.data){case\"iamready!\":if(r===void 0)break;r.forEach(({type:s,text:c})=>e.postMessage({what:\"messageToLogger\",type:s,text:c})),r=void 0;break;case\"setScriptletLogLevelToOne\":o.logLevel=1;break;case\"setScriptletLogLevelToTwo\":o.logLevel=2;break}},e.postMessage(\"areyouready?\")}catch{o.sendToLogger=(e,...r)=>{const t=o.toLogText(e,...r);t!==void 0&&o.log(`uBO ${t}`)}}return o}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-attr.fn",
+   "aliases": [],
+   "body": "function setAttrFn(d=!1,a,i=\"\",n=\"\",s=\"\",m={}){if(i===\"\"||n===\"\")return;const b=safeSelf(),u=d===!1&&/^\\[.+\\]$/.test(s)?s.slice(1,-1):\"\",A=e=>u!==\"\"?e.getAttribute(u)||\"\":s,c=()=>{let e;try{e=document.querySelectorAll(i)}catch{return!1}for(const t of e){const r=t.getAttribute(n),o=A(t);o!==r&&(o!==\"\"&&/^on/i.test(n)&&n.toLowerCase()in t||(t.setAttribute(n,o),b.uboLog(a,`${n}=\"${o}\"`)))}return!0};let l,f;const g=e=>{if(f!==void 0)return;let t=!1;for(const r of e)if(r.addedNodes.length!==0){for(const o of r.addedNodes)if(o.nodeType===1){t=!0;break}if(t)break}t!==!1&&(f=self.requestAnimationFrame(()=>{f=void 0,c()}))},h=()=>{if(c()===!1)return;l=new MutationObserver(g);const e=document.documentElement;e instanceof self.Node&&l.observe(e,{subtree:!0,childList:!0})};runAt(()=>{h()},m.runAt||\"idle\")}",
+   "dependencies": [
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-attr.js",
+   "aliases": [],
+   "body": "function setAttr(t=\"\",e=\"\",s=\"\",...r){const f=safeSelf(),i=f.makeLogPrefix(\"set-attr\",t,e,s);if([\"\",\"false\",\"true\"].includes(s.toLowerCase())===!1){if(/^\\d+$/.test(s)){const n=parseInt(s,10);if(n>=32768)return;s=`${n}`}else if(/^\\[.+\\]$/.test(s)===!1)return}const o=f.parseVarargs(r);setAttrFn(!1,i,t,e,s,o)}",
+   "dependencies": [
+    "safe-self.fn",
+    "set-attr.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-constant.fn",
+   "aliases": [],
+   "body": "function setConstantFn(P=!1,g=\"\",v=\"\",...S){if(g===\"\")return;const r=safeSelf(),s=r.makeLogPrefix(\"set-constant\",g,v),m=r.parseVarargs(S);function j(c,l){const p=(()=>{const t=c.lastIndexOf(\".\");return t===-1?c:c.slice(t+1)})(),x=t=>(r.Object_defineProperty(t,\"name\",{value:p}),new Proxy(t,{defineProperty(e,u){return u!==\"toString\"?Reflect.defineProperty(...arguments):!0},deleteProperty(e,u){return u!==\"toString\"?Reflect.deleteProperty(...arguments):!0},get(e,u){return u===\"toString\"?function(){return`function ${p}() { [native code] }`}.bind(null):Reflect.get(...arguments)}}));if(p===\"\")return;const A=document.currentScript;let i=validateConstantFn(P,l,m);(l===\"noopFunc\"||l===\"trueFunc\"||l===\"falseFunc\")&&(i=x(i));let d=!1;const O=function(t){return P?!1:d?!0:(d=t!=null&&i!=null&&typeof t!=typeof i,d&&r.uboLog(s,`Aborted because value set to ${t}`),d)},F=function(t,e,u,f){if(f.init(u?t[e]:i)===!1)return;const o=r.Object_getOwnPropertyDescriptor(t,e);let n,y;o instanceof r.Object&&(t[e]=i,o.get instanceof Function&&(n=o.get),o.set instanceof Function&&(y=o.set));try{r.Object_defineProperty(t,e,{configurable:u,get(){return n!==void 0&&n(),f.getter()},set(a){y!==void 0&&y(a),f.setter(a)}}),r.uboLog(s,\"Trap installed\")}catch(a){r.uboErr(s,a)}},b=function(t,e){const u=e.indexOf(\".\");if(u===-1){F(t,e,!1,{v:void 0,init:function(n){return O(n)?!1:(this.v=n,!0)},getter:function(){return document.currentScript===A?this.v:(r.uboLog(s,\"Property read\"),i)},setter:function(n){O(n)!==!1&&(i=n)}});return}const f=e.slice(0,u),o=t[f];if(e=e.slice(u+1),o instanceof r.Object||typeof o==\"object\"&&o!==null){b(o,e);return}F(t,f,!0,{v:void 0,init:function(n){return this.v=n,!0},getter:function(){return this.v},setter:function(n){this.v=n,n instanceof r.Object&&b(n,e)}})};b(window,c)}runAt(()=>{j(g,v)},m.runAt)}",
+   "dependencies": [
+    "run-at.fn",
+    "safe-self.fn",
+    "validate-constant.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-constant.js",
+   "aliases": [
+    "set.js"
+   ],
+   "body": "function setConstant(...n){setConstantFn(!1,...n)}",
+   "dependencies": [
+    "set-constant.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-cookie-reload.js",
+   "aliases": [],
+   "body": "function setCookieReload(o,e,i,...t){setCookie(o,e,i,\"reload\",\"1\",...t)}",
+   "dependencies": [
+    "set-cookie.js"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-cookie.fn",
+   "aliases": [],
+   "body": "function setCookieFn(f=!1,e=\"\",n=\"\",s=\"\",o=\"\",t={}){f===!1&&/[^!#$%&'*+\\-.0-9A-Z[\\]^_`a-z|~]/.test(e)&&(e=encodeURIComponent(e)),/[^ -:<-[\\]-~]/.test(n)&&(n=encodeURIComponent(n));const r=getCookieFn(e);if(r!==void 0&&t.dontOverwrite||r===n&&t.reload)return;const i=[e,\"=\",n];if(s!==\"\"&&i.push(\"; expires=\",s),o===\"\"?o=\"/\":o===\"none\"&&(o=\"\"),o!==\"\"&&o!==\"/\")return;if(o===\"/\"&&i.push(\"; path=/\"),f){if(t.domain){let c=t.domain;if(/^\\/.+\\//.test(c)){const k=new URL(document.baseURI),u=new RegExp(c.slice(1,-1)).exec(k.hostname);c=u?u[0]:void 0}c&&i.push(`; domain=${c}`)}i.push(\"; Secure\")}else/^__(Host|Secure)-/.test(e)&&i.push(\"; Secure\");try{document.cookie=i.join(\"\")}catch{}const d=getCookieFn(e)===n;return d&&t.reload&&window.location.reload(),d}",
+   "dependencies": [
+    "get-cookie.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-cookie.js",
+   "aliases": [],
+   "body": "function setCookie(o=\"\",e=\"\",n=\"\",...a){if(o===\"\")return;const s=safeSelf(),c=s.makeLogPrefix(\"set-cookie\",o,e,n),t=e.toLowerCase(),i=/^(\"?)(.+)\\1$/.exec(t),f=i&&i[2]||t;if(getSafeCookieValuesFn().includes(f)===!1){if(/^-?\\d+$/.test(f)===!1)return;const r=parseInt(e,10)||0;if(r<-32767||r>32767)return}setCookieFn(!1,o,e,\"\",n,s.parseVarargs(a))&&s.uboLog(c,\"Done\")}",
+   "dependencies": [
+    "get-safe-cookie-values.fn",
+    "safe-self.fn",
+    "set-cookie.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-local-storage-item.fn",
+   "aliases": [],
+   "body": "function setLocalStorageItemFn(a=\"local\",$=!1,f=\"\",e=\"\",i={}){if(f===\"\")return;e===\"emptyArr\"?e=\"[]\":e===\"emptyObj\"&&(e=\"{}\");const d=[\"\",\"undefined\",\"null\",\"{}\",\"[]\",'\"\"',\"$remove$\",...getSafeCookieValuesFn()];if($)e.includes(\"$now$\")&&(e=e.replaceAll(\"$now$\",Date.now())),e.includes(\"$currentDate$\")&&(e=e.replaceAll(\"$currentDate$\",`${Date()}`)),e.includes(\"$currentISODate$\")&&(e=e.replaceAll(\"$currentISODate$\",new Date().toISOString()));else{const t=e.toLowerCase(),r=/^(\"?)(.+)\\1$/.exec(t),n=r&&r[2]||t;if(d.includes(n)===!1){if(/^-?\\d+$/.test(n)===!1)return;const o=parseInt(n,10)||0;if(o<-32767||o>32767)return}}let c=!1;try{const t=self[`${a}Storage`];if(e===\"$remove$\"){const n=safeSelf().patternToRegex(f,void 0,!0),o=[];for(let s=0,m=t.length;s<m;s++){const l=t.key(s);n.test(l)&&o.push(l)}c=o.length!==0;for(const s of o)t.removeItem(s)}else{const r=t.getItem(f),n=`${e}`;c=n!==r,c&&t.setItem(f,n)}}catch{}c&&typeof i.reload==\"number\"&&setTimeout(()=>{window.location.reload()},i.reload)}",
+   "dependencies": [
+    "get-safe-cookie-values.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-local-storage-item.js",
+   "aliases": [],
+   "body": "function setLocalStorageItem(a=\"\",e=\"\",...s){const o=safeSelf().parseVarargs(s);setLocalStorageItemFn(\"local\",!1,a,e,o)}",
+   "dependencies": [
+    "safe-self.fn",
+    "set-local-storage-item.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "set-session-storage-item.js",
+   "aliases": [],
+   "body": "function setSessionStorageItem(s=\"\",e=\"\",...a){const o=safeSelf().parseVarargs(a);setLocalStorageItemFn(\"session\",!1,s,e,o)}",
+   "dependencies": [
+    "safe-self.fn",
+    "set-local-storage-item.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": false
+  },
+  {
+   "name": "sleep.fn",
+   "aliases": [],
+   "body": "function sleepFn(n=0){const t=()=>new Promise(e=>{self.requestAnimationFrame(e)}),o=Date.now()+n,s=async e=>{do await t();while(Date.now()<o);e()};return new Promise(e=>{s(e)})}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "spoof-css.js",
+   "aliases": [],
+   "body": "function spoofCSS(c,...a){if(typeof c!=\"string\"||c===\"\")return;const p=e=>e.replace(/-[a-z]/g,t=>t.charAt(1).toUpperCase()),s=new Map,i=new Map;for(let e=0;e<a.length;e+=2){const t=p(a[e+0]);if(t===\"\")break;const r=a[e+1];if(typeof r!=\"string\")break;t.charCodeAt(0)===95?i.set(t,r):s.set(t,r)}const y=safeSelf(),w=y.makeLogPrefix(\"spoof-css\",c,...a),b=[\"cssText\",\"length\",\"parentRule\"],h=(e,t)=>{const r=p(e),o=s.has(r),f=o?s.get(r):t;return o&&y.uboLog(w,`Spoofing ${e} to ${f}`),f},d=(e,t,r)=>{const o=e.bind(t);return Object.defineProperty(o,\"name\",{value:r}),Object.defineProperty(o,\"toString\",{value:()=>`function ${r}() { [native code] }`}),o};self.getComputedStyle=new Proxy(self.getComputedStyle,{apply:function(e,t,r){if(i.has(\"_debug\"))debugger;const o=Reflect.apply(e,t,r);return new WeakSet(document.querySelectorAll(c)).has(r[0])===!1?o:new Proxy(o,{get(l,n){return typeof l[n]==\"function\"?n===\"getPropertyValue\"?d(function(S){return h(S,l[S])},l,\"getPropertyValue\"):d(l[n],l,n):b.includes(n)?Reflect.get(l,n):h(n,Reflect.get(l,n))},getOwnPropertyDescriptor(l,n){return s.has(n)?{configurable:!0,enumerable:!0,value:s.get(n),writable:!0}:Reflect.getOwnPropertyDescriptor(l,n)}})},get(e,t){return t===\"toString\"?e.toString.bind(e):Reflect.get(e,t)}}),Element.prototype.getBoundingClientRect=new Proxy(Element.prototype.getBoundingClientRect,{apply:function(e,t,r){if(i.has(\"_debug\"))debugger;const o=Reflect.apply(e,t,r);if(new WeakSet(document.querySelectorAll(c)).has(t)===!1)return o;let{x:g,y:l,height:n,width:u}=o;return i.has(\"_rectx\")&&(g=parseFloat(i.get(\"_rectx\"))),i.has(\"_recty\")&&(l=parseFloat(i.get(\"_recty\"))),i.has(\"_rectw\")?u=parseFloat(i.get(\"_rectw\")):s.has(\"width\")&&(u=parseFloat(s.get(\"width\"))),i.has(\"_recth\")?n=parseFloat(i.get(\"_recth\")):s.has(\"height\")&&(n=parseFloat(s.get(\"height\"))),new self.DOMRect(g,l,u,n)},get(e,t){return t===\"toString\"?e.toString.bind(e):Reflect.get(e,t)}})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "trap-property-access.fn",
+   "aliases": [],
+   "body": "function trapPropertyFn(l,h,y={}){if(l===\"\")return;let r=self,e=l;for(;;){const t=e.indexOf(\".\");if(t===-1)break;if(r=r[e.slice(0,t)],!(r instanceof Object))return;e=e.slice(t+1)}const i=safeSelf();trapPropertyFn.db===void 0&&(trapPropertyFn.db=new WeakMap,trapPropertyFn.entryFromContext=(t,o)=>trapPropertyFn.db.get(t)?.get(o),trapPropertyFn.getter=(t,o)=>{const n=trapPropertyFn.entryFromContext(t,o);if(n===void 0)return;let c=n.value;for(const u of n.stack)try{c=u.get()}catch(d){if(n.canThrow)throw d}return c},trapPropertyFn.setter=(t,o,n)=>{const c=trapPropertyFn.entryFromContext(t,o);if(c!==void 0){c.value=n;for(const u of c.stack)try{u.set(n)}catch(d){if(c.canThrow)throw d}}});const{db:g}=trapPropertyFn,f=g.get(r)||new Map;f.size===0&&g.set(r,f);const s=f.get(e)||{value:r[e],stack:[]};if(s.stack.push(h),s.stack.length>1)return s.value;Object.assign(s,y),f.set(e,s);const a=i.Object_getOwnPropertyDescriptor(r,e);a instanceof i.Object&&(a.get||a.set)&&s.stack.push(a);try{i.Object_defineProperty(r,e,{get(){return trapPropertyFn.getter(r,e)},set(t){trapPropertyFn.setter(r,e,t)}})}catch{}return s.value}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "trusted-click-element.js",
+   "aliases": [],
+   "body": "function trustedClickElement(l=\"\",g=\"\",m=\"\"){const o=safeSelf(),u=o.makeLogPrefix(\"trusted-click-element\",l,g,m);if(g!==\"\"){const e=o.String_split.call(g,\",\").map(t=>{const s=t.indexOf(\":\"),r=s!==-1?t.slice(0,s):t,f=r.startsWith(\"!\"),x=f?r.slice(1):r,c=s!==-1?t.slice(s+1).trim():\"\";if(c===\"\")return;const a={not:f,type:x},h=/^\\/(.+)\\/(i?)$/.exec(c);if(h!==null)return a.re=new RegExp(h[1],h[2]||void 0),a;const p=c.indexOf(\"=\"),C=p!==-1?c.slice(0,p).trim():c,E=p!==-1?c.slice(p+1).trim():\"\";return a.re=new RegExp(`^${o.escapeRegexChars(C)}=${o.escapeRegexChars(E)}`),a}).filter(t=>t!==void 0),n=e.some(t=>t.type===\"cookie\")?getAllCookiesFn():[],S=e.some(t=>t.type===\"localStorage\")?getAllLocalStorageFn():[],w=(t,s)=>{for(const{key:r,value:f}of t)if(s.test(`${r}=${f}`))return!0;return!1};for(const{not:t,type:s,re:r}of e)switch(s){case\"cookie\":if(w(n,r)===t)return;break;case\"localStorage\":if(w(S,r)===t)return;break}}const i=(/^[;|]/.test(l)?o.String_split.call(l.slice(1),l.charAt(0)):o.String_split.call(l,\",\")).map(n=>(n=n.trim(),/^\\d+$/.test(n)?parseInt(n,10):n));if(i.length===0)return;const d=parseInt(m,10)||1;for(let e=i.length-1;e>0;e--)typeof i[e]==\"string\"&&typeof i[e-1]==\"string\"&&i.splice(e,0,d);i.length===1&&m!==\"\"&&i.unshift(d),typeof i.at(-1)!=\"number\"&&i.push(11e3);const b=i.pop(),k=e=>new Promise(n=>{o.uboLog(u,`Waiting for ${e} ms`),k.timer=setTimeout(()=>{k.timer=void 0,n()},e)}),y=e=>(o.uboLog(u,`Waiting for ${e}`),lookupElementsFn(e,Date.now()+b).then(n=>n.length===0?!1:(n[0].click(),o.uboLog(u,`Clicked ${e}`),!0))),$=async()=>{for(;i.length!==0;){const e=i.shift();if(e===void 0)break;if(typeof e==\"number\"){if(await k(e),e===1)continue;continue}if(!(e.startsWith(\"!\")||await y(e))){o.uboLog(u,`Timed out waiting on ${e}`);break}}};runAtHtmlElementFn($)}",
+   "dependencies": [
+    "get-all-cookies.fn",
+    "get-all-local-storage.fn",
+    "lookup-elements.fn",
+    "run-at-html-element.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-create-html.js",
+   "aliases": [],
+   "body": "function trustedCreateHTML(n,u=\"\",d=\"\",...h){if(n===\"\"||u===\"\")return;const s=safeSelf(),l=s.makeLogPrefix(\"trusted-create-html\",n,u,d),f=s.parseVarargs(h);self.trustedCreateHTML=!0;let o=self.frameElement;for(;o;){const e=o.ownerDocument;if(e===null)break;const t=e.defaultView;if(t===null)break;if(t.trustedCreateHTML)return;o=o.frameElement}const c=parseInt(d,10),m=new DOMParser().parseFromString(u,\"text/html\"),i=[];for(;m.body.firstChild!==null;)i.push(document.adoptNode(m.body.firstChild));if(i.length===0)return;const a=[],g=()=>{for(const e of a)e.parentNode!==null&&e.parentNode.removeChild(e);s.uboLog(l,\"Node(s) removed\")},p=(e,t)=>{for(const r of t)e.append(r),!isNaN(c)&&a.push(r)},b=()=>{const e=document.querySelectorAll(n);if(e.length===0)return!1;const t=Math.min(e.length,f.limit||1)-1;for(let r=0;r<t;r++)p(e[r],i.map(N=>N.cloneNode(!0)));return p(e[t],i),s.uboLog(l,\"Node(s) appended\"),a.length===0||setTimeout(g,c),!0},v=()=>{if(b())return;const e=new MutationObserver(()=>{b()!==!1&&e.disconnect()}),t={childList:!0,subtree:!0};/[#.[]/.test(n)&&(t.attributes=!0,n.includes(\"[\")===!1&&(t.attributeFilter=[],n.includes(\"#\")&&t.attributeFilter.push(\"id\"),n.includes(\".\")&&t.attributeFilter.push(\"class\"))),e.observe(document,t)};runAt(v,f.runAt||\"loading\")}",
+   "dependencies": [
+    "run-at.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-edit-element-object.js",
+   "aliases": [],
+   "body": "function trustedEditElementObject(...t){editElementObjectFn(!0,...t)}",
+   "dependencies": [
+    "edit-element-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-edit-inbound-element.js",
+   "aliases": [],
+   "body": "function trustedEditInboundElement(...n){editInboundElementFn(!0,...n)}",
+   "dependencies": [
+    "edit-inbound-element.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-edit-inbound-object.js",
+   "aliases": [],
+   "body": "function trustedEditInboundObject(t=\"\",n=\"\",d=\"\"){editInboundObjectFn(!0,t,n,d)}",
+   "dependencies": [
+    "edit-inbound-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-edit-object-on-getter.js",
+   "aliases": [],
+   "body": "function trustedEditObjectOnGetter(...t){editObjectOnGetterFn(!0,...t)}",
+   "dependencies": [
+    "edit-object-on-getter.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-edit-object-on-setter.js",
+   "aliases": [],
+   "body": "function trustedEditObjectOnSetter(...t){editObjectOnSetterFn(!0,...t)}",
+   "dependencies": [
+    "edit-object-on-setter.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-edit-outbound-object.js",
+   "aliases": [],
+   "body": "function trustedEditOutboundObject(t=\"\",u=\"\"){editOutboundObjectFn(!0,t,u)}",
+   "dependencies": [
+    "edit-outbound-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-edit-this-object.js",
+   "aliases": [],
+   "body": "function trustedEditThisObject(...t){editThisObjectFn(!0,...t)}",
+   "dependencies": [
+    "edit-this-object.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-json-edit-fetch-request.js",
+   "aliases": [],
+   "body": "function trustedJsonEditFetchRequest(t=\"\",...e){jsonEditFetchRequestFn(!0,t,...e)}",
+   "dependencies": [
+    "json-edit-fetch-request.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-json-edit-fetch-response.js",
+   "aliases": [],
+   "body": "function trustedJsonEditFetchResponse(e=\"\",...t){jsonEditFetchResponseFn(!0,e,...t)}",
+   "dependencies": [
+    "json-edit-fetch-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-json-edit-xhr-request.js",
+   "aliases": [],
+   "body": "function trustedJsonEditXhrRequest(t=\"\",...e){jsonEditXhrRequestFn(!0,t,...e)}",
+   "dependencies": [
+    "json-edit-xhr-request.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-json-edit-xhr-response.js",
+   "aliases": [],
+   "body": "function trustedJsonEditXhrResponse(n=\"\",...s){jsonEditXhrResponseFn(!0,n,...s)}",
+   "dependencies": [
+    "json-edit-xhr-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-json-edit.js",
+   "aliases": [],
+   "body": "function trustedJsonEdit(t=\"\",...n){jsonEditFn(!0,t,...n)}",
+   "dependencies": [
+    "json-edit.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-jsonl-edit-fetch-response.js",
+   "aliases": [],
+   "body": "function trustedJsonlEditFetchResponse(e=\"\",...t){jsonlEditFetchResponseFn(!0,e,...t)}",
+   "dependencies": [
+    "jsonl-edit-fetch-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-jsonl-edit-xhr-response.js",
+   "aliases": [],
+   "body": "function trustedJsonlEditXhrResponse(n=\"\",...s){jsonlEditXhrResponseFn(!0,n,...s)}",
+   "dependencies": [
+    "jsonl-edit-xhr-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-override-element-method.js",
+   "aliases": [],
+   "body": "function trustedOverrideElementMethod(t=\"\",f=\"\",e=\"\",...l){if(t===\"\")return;const r=safeSelf(),g=r.makeLogPrefix(\"trusted-override-element-method\",t,f,e),c=r.parseVarargs(l);proxyApplyFn(t,function(u){let n=f===\"\";if(n===!1){const{thisArg:a}=u;try{n=a.closest(f)===a}catch{}}if(n===!1)return u.reflect();if(r.uboLog(g,\"Overridden\"),e!==\"\"){if(e===\"debug\"&&r.logLevel!==0)debugger;if(e===\"throw\")throw new ReferenceError;return validateConstantFn(!0,e,c)}})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn",
+    "validate-constant.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-prevent-dom-bypass.js",
+   "aliases": [],
+   "body": "function trustedPreventDomBypass(o=\"\",t=\"\"){if(o===\"\")return;const f=safeSelf(),p=f.makeLogPrefix(\"trusted-prevent-dom-bypass\",o,t);proxyApplyFn(o,function(l){const r=new Set(l.callArgs.filter(e=>e instanceof HTMLElement)),a=l.reflect();if(r.length===0)return a;for(const e of r)try{if(`${e.contentWindow}`!=\"[object Window]\"||e.contentWindow.location.href!==\"about:blank\"&&e.contentWindow.location.href!==self.location.href)continue;if(t!==\"\"){const d=t.split(/\\s+/);let i=self,s=e.contentWindow;for(let n of d){for(;;){const c=n.indexOf(\".\");if(c===-1)break;const u=n.slice(0,c);i=i[u],s=s[u],n=n.slice(c+1)}s[n]=i[n]}}else Object.defineProperty(e,\"contentWindow\",{value:self});f.uboLog(p,\"Bypass prevented\")}catch{}return a})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-prevent-fetch.js",
+   "aliases": [],
+   "body": "function trustedPreventFetch(...e){preventFetchFn(!0,...e)}",
+   "dependencies": [
+    "prevent-fetch.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-prevent-xhr.js",
+   "aliases": [],
+   "body": "function trustedPreventXhr(...e){preventXhrFn(!0,...e)}",
+   "dependencies": [
+    "prevent-xhr.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "trusted-prune-inbound-object.js",
+   "aliases": [],
+   "body": "function trustedPruneInboundObject(d=\"\",b=\"\",s=\"\",l=\"\",...g){if(d===\"\")return;let n=globalThis,e=d;for(;;){const t=e.indexOf(\".\");if(t===-1)break;if(n=n[e.slice(0,t)],!(n instanceof Object))return;e=e.slice(t+1)}if(typeof n[e]!=\"function\")return;const f=parseInt(b);if(isNaN(f)||f<1)return;const r=safeSelf(),u=r.parseVarargs(g),a=[];s!==\"\"&&a.push(...r.String_split.call(s,/ +/)),l!==\"\"&&a.push(...r.String_split.call(l,/ +/));const O=r.initPattern(u.stackToMatch||\"\",{canNegate:!0}),j=t=>{for(const p of a)if(objectFindOwnerFn(t,p)===!1)return!1;return!0};n[e]=new Proxy(n[e],{apply:function(t,p,c){const o=f<=c.length?c[f-1]:void 0;if(o instanceof Object&&j(o)){let i=o;if(u.dontOverwrite)try{i=r.JSON_parse(r.JSON_stringify(o))}catch{i=void 0}if(i!==void 0){const x=objectPruneFn(i,s,l,O,u);c[f-1]=x||i}}return Reflect.apply(t,p,c)}})}",
+   "dependencies": [
+    "object-find-owner.fn",
+    "object-prune.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-prune-outbound-object.js",
+   "aliases": [],
+   "body": "function trustedPruneOutboundObject(t=\"\",r=\"\",n=\"\",...f){if(t===\"\")return;const o=safeSelf().parseVarargs(f);proxyApplyFn(t,function(s){const e=s.reflect();return e instanceof Object&&objectPruneFn(e,r,n,{matchAll:!0},o)||e})}",
+   "dependencies": [
+    "object-prune.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-replace-argument.js",
+   "aliases": [],
+   "body": "function trustedReplaceArgument(c=\"\",f=\"\",n=\"\",...u){if(c===\"\")return;const i=safeSelf(),a=i.makeLogPrefix(\"trusted-replace-argument\",c,f,n),o=parseInt(f,10)||0,l=i.parseVarargs(u);let s;if(n.startsWith(\"repl:/\")){const e=parseReplaceFn(n.slice(5));if(e===void 0)return;s=r=>`${r}`.replace(s.re,s.replacement),Object.assign(s,e)}else if(n.startsWith(\"add:\")){const e=parseFloat(n.slice(4));if(isNaN(e))return;s=r=>Number(r)+e}else{const e=validateConstantFn(!0,n,l);s=()=>e}const g=l.condition?i.patternToRegex(`${l.condition}`):/^/,d=e=>{if(f===\"this\")return e.thisArg;const{callArgs:r}=e,t=o>=0?o:r.length-o;if(!(t<0||t>=r.length))return e.private={argpos:t},r[t]},p=(e,r)=>{f===\"this\"?r!==e.thisArg&&(e.thisArg=r):e.private&&(e.callArgs[e.private.argpos]=r)};proxyApplyFn(c,function(e){if(f===\"\")return i.uboLog(a,`Arguments:\n${e.callArgs.join(`\n`)}`),e.reflect();const r=d(e);if(l.condition!==void 0&&i.RegExp_test(g,r)===!1)return e.reflect();const t=s(r);return t!==r&&(p(e,t),i.uboLog(a,`Replaced argument:\nBefore: ${JSON.stringify(r)}\nAfter: ${t}`)),e.reflect()})}",
+   "dependencies": [
+    "parse-replace.fn",
+    "proxy-apply.fn",
+    "safe-self.fn",
+    "validate-constant.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-replace-fetch-response.js",
+   "aliases": [
+    "trusted-rpfr.js"
+   ],
+   "body": "function trustedReplaceFetchResponse(...e){replaceFetchResponseFn(!0,...e)}",
+   "dependencies": [
+    "replace-fetch-response.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-replace-node-text.js",
+   "aliases": [
+    "trusted-rpnt.js",
+    "replace-node-text.js",
+    "rpnt.js"
+   ],
+   "body": "function replaceNodeText(e,c,n,...o){replaceNodeTextFn(e,c,n,...o)}",
+   "dependencies": [
+    "replace-node-text.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-replace-outbound-text.js",
+   "aliases": [],
+   "body": "function trustedReplaceOutboundText(s=\"\",d=\"\",n=\"\",...u){if(s===\"\")return;const e=safeSelf(),c=e.makeLogPrefix(\"trusted-replace-outbound-text\",s,d,n,...u),x=e.patternToRegex(d),a=n.startsWith(\"json:\")?e.JSON_parse(n.slice(5)):n,f=e.parseVarargs(u),i=e.patternToRegex(f.condition||\"\");proxyApplyFn(s,function(b){const t=b.reflect();let o=t;if(f.encoding===\"base64\")try{o=self.atob(t)}catch{return t}if(d===\"\")return e.uboLog(c,`Decoded outbound text:\n`,o),t;if(i.lastIndex=0,i.test(o)===!1)return t;const r=o.replace(x,a);if(r===o)return t;e.uboLog(c,\"Matched and replaced\"),e.logLevel>1&&e.uboLog(c,`Modified decoded outbound text:\n`,r);let l=r;return f.encoding===\"base64\"&&(l=self.btoa(r)),l})}",
+   "dependencies": [
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-replace-xhr-response.js",
+   "aliases": [],
+   "body": "function trustedReplaceXhrResponse(r=\"\",i=\"\",c=\"\",...d){const t=safeSelf(),f=t.makeLogPrefix(\"trusted-replace-xhr-response\",r,i,c),u=new WeakMap;r===\"*\"&&(r=\".*\");const x=t.patternToRegex(r),a=parsePropertiesToMatchFn(c,\"url\"),l=t.parseVarargs(d),g=l.includes?t.patternToRegex(l.includes):null;self.XMLHttpRequest=class extends self.XMLHttpRequest{open(e,s,...o){const p=this,n={method:e,url:s};let h=\"match\";return a.size!==0&&matchObjectPropertiesFn(a,n)===void 0&&(h=\"nomatch\"),h===\"match\"&&(t.logLevel>1&&t.uboLog(f,'Matched \"propsToMatch\"'),u.set(p,n)),super.open(e,s,...o)}get response(){const e=super.response,s=u.get(this);if(s===void 0)return e;const o=typeof e==\"string\"?e.length:void 0;if(s.lastResponseLength!==o&&(s.response=void 0,s.lastResponseLength=o),s.response!==void 0)return s.response;if(typeof e!=\"string\"||g&&g.test(e)===!1)return s.response=e;const p=e,n=p.replace(x,i);return n!==p&&t.uboLog(f,\"Match\"),s.response=n}get responseText(){const e=this.response;return typeof e!=\"string\"?super.responseText:e}}}",
+   "dependencies": [
+    "match-object-properties.fn",
+    "parse-properties-to-match.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-set-attr.js",
+   "aliases": [],
+   "body": "function trustedSetAttr(t=\"\",s=\"\",e=\"\",...n){const r=safeSelf(),o=r.makeLogPrefix(\"trusted-set-attr\",t,s,e),f=r.parseVarargs(n);setAttrFn(!0,o,t,s,e,f)}",
+   "dependencies": [
+    "safe-self.fn",
+    "set-attr.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-set-constant.js",
+   "aliases": [
+    "trusted-set.js"
+   ],
+   "body": "function trustedSetConstant(...t){setConstantFn(!0,...t)}",
+   "dependencies": [
+    "set-constant.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-set-cookie-reload.js",
+   "aliases": [],
+   "body": "function trustedSetCookieReload(e,o,t,d,...i){trustedSetCookie(e,o,t,d,\"reload\",\"1\",...i)}",
+   "dependencies": [
+    "trusted-set-cookie.js"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-set-cookie.js",
+   "aliases": [],
+   "body": "function trustedSetCookie(r=\"\",e=\"\",n=\"\",i=\"\",...c){if(r===\"\")return;const o=safeSelf(),$=o.makeLogPrefix(\"set-cookie\",r,e,i),t=new Date;e.includes(\"$now$\")&&(e=e.replaceAll(\"$now$\",t.getTime())),e.includes(\"$currentDate$\")&&(e=e.replaceAll(\"$currentDate$\",t.toUTCString())),e.includes(\"$currentISODate$\")&&(e=e.replaceAll(\"$currentISODate$\",t.toISOString()));let s=\"\";if(n!==\"\"){if(n===\"1day\")t.setDate(t.getDate()+1);else if(n===\"1year\")t.setFullYear(t.getFullYear()+1);else{if(/^\\d+$/.test(n)===!1)return;t.setSeconds(t.getSeconds()+parseInt(n,10))}s=t.toUTCString()}setCookieFn(!0,r,e,s,i,o.parseVarargs(c))&&o.uboLog($,\"Done\")}",
+   "dependencies": [
+    "safe-self.fn",
+    "set-cookie.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-set-local-storage-item.js",
+   "aliases": [],
+   "body": "function trustedSetLocalStorageItem(e=\"\",t=\"\",...a){const o=safeSelf().parseVarargs(a);setLocalStorageItemFn(\"local\",!0,e,t,o)}",
+   "dependencies": [
+    "safe-self.fn",
+    "set-local-storage-item.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-set-session-storage-item.js",
+   "aliases": [],
+   "body": "function trustedSetSessionStorageItem(e=\"\",s=\"\",...t){const o=safeSelf().parseVarargs(t);setLocalStorageItemFn(\"session\",!0,e,s,o)}",
+   "dependencies": [
+    "safe-self.fn",
+    "set-local-storage-item.fn"
+   ],
+   "executionWorld": "ISOLATED",
+   "requiresTrust": true
+  },
+  {
+   "name": "trusted-suppress-native-method.js",
+   "aliases": [],
+   "body": "function trustedSuppressNativeMethod(f=\"\",l=\"\",i=\"\",a=\"\"){if(f===\"\")return;const t=safeSelf(),s=t.makeLogPrefix(\"trusted-suppress-native-method\",f,l,i,a),c=t.String_split.call(l,/\\s*\\|\\s*/).map(e=>{if(/^\".*\"$/.test(e))return{type:\"pattern\",re:t.patternToRegex(e.slice(1,-1))};if(/^\\/.+\\/$/.test(e))return{type:\"pattern\",re:t.patternToRegex(e)};if(e===\"false\")return{type:\"exact\",value:!1};if(e===\"true\")return{type:\"exact\",value:!0};if(e===\"null\")return{type:\"exact\",value:null};if(e===\"undefined\")return{type:\"exact\",value:void 0}}),p=t.initPattern(a,{canNegate:!0});proxyApplyFn(f,function(e){const{callArgs:u}=e;if(l===\"\")return t.uboLog(s,`Arguments:\n${u.join(`\n`)}`),e.reflect();for(let r=0;r<c.length;r++){const n=c[r];if(n===void 0)continue;const g=r<u.length?u[r]:void 0;if(n.type===\"exact\"&&g!==n.value||n.type===\"pattern\"&&t.RegExp_test(n.re,g)===!1)return e.reflect()}if(p.matchAll!==!0){const r=t.logLevel>1?\"all\":\"\";if(matchesStackTraceFn(p,r)===!1)return e.reflect()}if(i===\"debug\"){debugger;return e.reflect()}if(t.uboLog(s,`Suppressed:\n${u.join(`\n`)}`),i===\"abort\")throw new ReferenceError})}",
+   "dependencies": [
+    "matches-stack-trace.fn",
+    "proxy-apply.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": true
+  },
+  {
+   "name": "urlskip.fn",
+   "aliases": [],
+   "body": "function urlSkip(a,f,u){try{let i=!1,e=a;for(const n of u){const r=e,s=n.charCodeAt(0);if(s===35&&n===\"#\"){const t=r.indexOf(\"#\");e=t!==-1?r.slice(t+1):\"\";continue}if(s===38){const t=(parseInt(n.slice(1))||0)-1;if(t<0)return;const c=new URL(r);if(t>=c.searchParams.size)return;const l=Array.from(c.searchParams.keys());e=decodeURIComponent(l[t]);continue}if(s===43&&n===\"+https\"){const t=r.replace(/^https?:\\/\\//,\"\");if(/^[\\w-]:\\/\\//.test(t))return;e=`https://${t}`;continue}if(s===45){if(n===\"-base64\"){e=self.atob(r);continue}if(n===\"-safebase64\"){urlSkip.safeBase64Replacer===void 0&&(urlSkip.safeBase64Map={\"-\":\"+\",_:\"/\"},urlSkip.safeBase64Replacer=t=>urlSkip.safeBase64Map[t]),e=r.replace(/[-_]/g,urlSkip.safeBase64Replacer),e=self.atob(e);continue}if(n===\"-uricomponent\"){e=decodeURIComponent(r);continue}if(n===\"-blocked\"){i=!0;continue}}if(s===47){const c=new RegExp(n.slice(1,-1)).exec(r);if(c===null||c.length<=1)return;e=c[1];continue}if(s===63){if(e=new URL(r).searchParams.get(n.slice(1)),e===null)return;e.includes(\" \")&&(e=e.replace(/ /g,\"%20\"));continue}return}const o=new URL(e);return o.protocol!==\"https:\"&&o.protocol!==\"http:\"||f&&i!==!0?void 0:e}catch{}}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "validate-constant.fn",
+   "aliases": [],
+   "body": "function validateConstantFn(i,e,t={}){const s=safeSelf();let n;if(e===\"undefined\")n=void 0;else if(e===\"false\")n=!1;else if(e===\"true\")n=!0;else if(e===\"null\")n=null;else if(e===\"''\"||e===\"\")n=\"\";else if(e===\"[]\"||e===\"emptyArr\")n=[];else if(e===\"{}\"||e===\"emptyObj\")n={};else if(e===\"noopFunc\")n=function(){};else if(e===\"trueFunc\")n=function(){return!0};else if(e===\"falseFunc\")n=function(){return!1};else if(e===\"throwFunc\")n=function(){throw\"\"};else if(/^-?\\d+$/.test(e)){if(n=parseInt(e),isNaN(e)||Math.abs(e)>32767)return}else if(i){if(e.startsWith(\"json:\"))try{n=s.JSON_parse(e.slice(5))}catch{return}else if(e.startsWith(\"{\")&&e.endsWith(\"}\"))try{n=s.JSON_parse(e).value}catch{return}}else return;if(t.as!==void 0){if(t.as===\"function\")return()=>n;if(t.as===\"callback\")return()=>(()=>n);if(t.as===\"resolved\")return Promise.resolve(n);if(t.as===\"rejected\")return Promise.reject(n)}return n}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "webrtc-if.js",
+   "aliases": [],
+   "body": "function webrtcIf(c=\"\"){if(typeof c!=\"string\")return;const r=safeSelf().patternToRegex(c),o=window.RTCPeerConnection?\"RTCPeerConnection\":window.webkitRTCPeerConnection?\"webkitRTCPeerConnection\":\"\";if(o===\"\")return;const i=console.log.bind(console),s=new WeakSet,f=function(n,t){if(s.has(n))return!1;if(!(t instanceof Object)||Array.isArray(t.iceServers)===!1)return!0;for(const e of t.iceServers){const a=typeof e.urls==\"string\"?[e.urls]:e.urls;if(Array.isArray(a)){for(const p of a)if(r.test(p))return!0}if(typeof e.username==\"string\"&&r.test(e.username)||typeof e.credential==\"string\"&&r.test(e.credential))return!0}return s.add(n),!1},u=window[o],l=u.prototype;l.createDataChannel=new Proxy(l.createDataChannel,{apply:function(n,t,e){return f(n,e[1])===!1?(i(\"uBO:\",e[1]),Reflect.apply(n,t,e.slice(0,1))):Reflect.apply(n,t,e)}}),window[o]=new Proxy(u,{construct:function(n,t){return f(n,t[0])===!1?(i(\"uBO:\",t[0]),Reflect.construct(n)):Reflect.construct(n,t)}})}",
+   "dependencies": [
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "window.name-defuser.js",
+   "aliases": [],
+   "body": "function windowNameDefuser(){window===window.top&&(window.name=\"\")}",
+   "dependencies": [],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  },
+  {
+   "name": "xml-prune.js",
+   "aliases": [],
+   "body": "function xmlPrune(u=\"\",l=\"\",c=\"\",...y){if(typeof u!=\"string\"||u===\"\")return;const s=safeSelf(),o=s.makeLogPrefix(\"xml-prune\",u,l,c),g=s.patternToRegex(c),d=s.parseVarargs(y),S=(t,e)=>{if(/^xpath\\(.+\\)$/.test(e)===!1)return Array.from(t.querySelectorAll(e));const i=t.evaluate(e.slice(6,-1),t,null,XPathResult.UNORDERED_NODE_SNAPSHOT_TYPE,null),n=[];for(let a=0;a<i.snapshotLength;a++){const f=i.snapshotItem(a);n.push(f)}return n},p=t=>{try{if(l!==\"\"&&t.querySelector(l)===null)return t;if(d.logdoc){const r=new XMLSerializer;s.uboLog(o,`Document is\n\t${r.serializeToString(t)}`)}const e=S(t,u);if(e.length===0)return t;s.uboLog(o,`Removing ${e.length} items`);for(const r of e)r.nodeType===1?r.remove():r.nodeType===2&&r.ownerElement.removeAttribute(r.nodeName),s.uboLog(o,`${r.constructor.name}.${r.nodeName} removed`)}catch(e){s.uboErr(o,`Error: ${e}`)}return t},m=t=>{if((/^\\s*</.test(t)&&/>\\s*$/.test(t))===!1)return t;try{const r=new DOMParser().parseFromString(t,\"text/xml\");p(r),t=new XMLSerializer().serializeToString(r)}catch{}return t},P=t=>typeof t==\"string\"?t:t instanceof Request?t.url:String(t);self.fetch=new Proxy(self.fetch,{apply:function(t,e,r){const i=Reflect.apply(t,e,r);return g.test(P(r[0]))===!1?i:i.then(n=>n.clone().text().then(f=>{const h=new Response(m(f),{status:n.status,statusText:n.statusText,headers:n.headers});return Object.defineProperties(h,{ok:{value:n.ok},redirected:{value:n.redirected},type:{value:n.type},url:{value:n.url}}),h}).catch(()=>n))}}),modifyXhrResponseFn(c,(t,e)=>e instanceof XMLDocument?p(e):typeof e==\"string\"?m(e):e)}",
+   "dependencies": [
+    "modify-xhr-response.fn",
+    "safe-self.fn"
+   ],
+   "executionWorld": "MAIN",
+   "requiresTrust": false
+  }
+ ],
+ "redirects": [
+  {
+   "name": "1x1.gif",
+   "aliases": [
+    "1x1-transparent.gif"
+   ],
+   "body": "R0lGODlhAQABAIAAAP///////yH5BAEKAAEALAAAAAABAAEAAAICTAEAOw==",
+   "contentType": "image/gif;base64"
+  },
+  {
+   "name": "2x2.png",
+   "aliases": [
+    "2x2-transparent.png"
+   ],
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAYAAABytg0kAAAAC0lEQVQI12NgQAcAABIAAe+JVKQAAAAASUVORK5CYII=",
+   "contentType": "image/png;base64"
+  },
+  {
+   "name": "3x2.png",
+   "aliases": [
+    "3x2-transparent.png"
+   ],
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAMAAAACCAYAAACddGYaAAAAC0lEQVQI12NgwAUAABoAASRETuUAAAAASUVORK5CYII=",
+   "contentType": "image/png;base64"
+  },
+  {
+   "name": "32x32.png",
+   "aliases": [
+    "32x32-transparent.png"
+   ],
+   "body": "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAGklEQVRYw+3BAQEAAACCIP+vbkhAAQAAAO8GECAAAZf3V9cAAAAASUVORK5CYII=",
+   "contentType": "image/png;base64"
+  },
+  {
+   "name": "amazon_ads.js",
+   "aliases": [
+    "amazon-adsystem.com/aax2/amzn_ads.js"
+   ],
+   "body": "(function(){\"use strict\";if(t)return;var e=window;var a=function(){}.bind();var t={appendScriptTag:a,appendTargetingToAdServerUrl:a,appendTargetingToQueryString:a,clearTargetingFromGPTAsync:a,doAllTasks:a,doGetAdsAsync:a,doTask:a,detectIframeAndGetURL:a,getAds:a,getAdsAsync:a,getAdForSlot:a,getAdsCallback:a,getDisplayAds:a,getDisplayAdsAsync:a,getDisplayAdsCallback:a,getKeys:a,getReferrerURL:a,getScriptSource:a,getTargeting:a,getTokens:a,getValidMilliseconds:a,getVideoAds:a,getVideoAdsAsync:a,getVideoAdsCallback:a,handleCallBack:a,hasAds:a,renderAd:a,saveAds:a,setTargeting:a,setTargetingForGPTAsync:a,setTargetingForGPTSync:a,tryGetAdsAsync:a,updateAds:a};e.amznads=t;e.amzn_ads=e.amzn_ads||a;e.aax_write=e.aax_write||a;e.aax_render_ad=e.aax_render_ad||a})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "amazon_apstag.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";const t=window;const s=function(){}.bind();const n=t.apstag&&t.apstag._Q||[];const c={_Q:n,fetchBids:function(t,s){if(typeof s===\"function\")s([])},init:s,setDisplayBids:s,targetingKeys:s};t.apstag=c;n.push=function(t,s){try{switch(t){case\"f\":c.fetchBids(...s);break}}catch(t){console.trace(t)}};for(const t of n)n.push(t)})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "ampproject_v0.js",
+   "aliases": [
+    "ampproject.org/v0.js"
+   ],
+   "body": "(function(){\"use strict\";const t=document.head;if(!t)return;const n=document.createElement(\"style\");n.textContent=[\"body {\",\"  animation: none !important;\",\"  overflow: unset !important;\",\"}\"].join(\"\\n\");t.appendChild(n)})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "adthrive_abd.js",
+   "aliases": [],
+   "body": "(()=>{const e=new Date(Date.now()+3e4);document.cookie=`__adblocker=false; expires=${e.toUTCString()}; path=/`})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "chartbeat.js",
+   "aliases": [
+    "static.chartbeat.com/chartbeat.js"
+   ],
+   "body": "(function(){\"use strict\";const t=function(){};window.pSUPERFLY={activity:t,virtualPage:t};for(const t of document.querySelectorAll(\"style[id^=chartbeat-flicker-control]\"))t.remove()})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "click2load.html",
+   "aliases": [],
+   "body": "<!DOCTYPE html>\n<html id=\"ublock0-clicktoload\">\n    \n<head>\n<meta charset=\"utf-8\">\n<title>uBlock Origin Click-to-Load</title>\n<link rel=\"stylesheet\" href=\"../css/themes/default.css\">\n<link rel=\"stylesheet\" href=\"../css/common.css\">\n<link rel=\"stylesheet\" href=\"../css/fa-icons.css\">\n<link rel=\"stylesheet\" href=\"../css/click2load.css\">\n</head>\n\n<body>\n\n<span class=\"logo\"><img src=\"../img/ublock.svg\"></span>\n<span id=\"clickToLoad\" data-i18n=\"clickToLoad\"></span>\n<div id=\"frameURL\"><span></span>&nbsp;<a class=\"fa-icon\" href=\"\" rel=\"noreferrer noopener\" target=\"_blank\">external-link</a></div>\n\n<script src=\"../js/fa-icons.js\" type=\"module\"></script>\n<script src=\"../js/vapi.js\"></script>\n<script src=\"../js/vapi-common.js\"></script>\n<script src=\"../js/vapi-client.js\"></script>\n<script src=\"../js/theme.js\" type=\"module\"></script>\n<script src=\"../js/i18n.js\" type=\"module\"></script>\n<script src=\"../js/click2load.js\" type=\"module\"></script>\n\n</body>\n</html>",
+   "contentType": "text/html"
+  },
+  {
+   "name": "doubleclick_instream_ad_status.js",
+   "aliases": [
+    "doubleclick.net/instream/ad_status.js"
+   ],
+   "body": "window.google_ad_status=1;",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "empty",
+   "aliases": [],
+   "body": "",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "fingerprint2.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";const t=t=>Math.floor(Math.random()*Number.MAX_SAFE_INTEGER).toString(16).slice(-t).padStart(t,\"0\");const n=`${t(8)}${t(8)}${t(8)}${t(8)}`;const e=function(){};e.get=function(t,n){if(!n)n=t;setTimeout(()=>{n([])},1)};e.getPromise=function(){return Promise.resolve([])};e.getV18=function(){return n};e.x64hash128=function(){return n};e.prototype={get:function(t,e){if(!e)e=t;setTimeout(()=>{e(n,[])},1)}};self.Fingerprint2=self.Fingerprint=e})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "fingerprint3.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";const t=(()=>{let t=\"\";for(let r=0;r<8;r++)t+=(Math.random()*65536+4096|0).toString(16).slice(-4);return t})();const r=class{static hashComponents(){return t}static load(){return Promise.resolve(new r)}get(){return Promise.resolve({visitorId:t})}};window.FingerprintJS=r})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "google-analytics_analytics.js",
+   "aliases": [
+    "google-analytics.com/analytics.js",
+    "googletagmanager_gtm.js",
+    "googletagmanager.com/gtm.js"
+   ],
+   "body": "(function(){\"use strict\";const n=function(){};const t=function(){};const e=t.prototype;e.get=n;e.set=n;e.send=n;const c=window;const o=c.GoogleAnalyticsObject||\"ga\";const i=c[o];const f=function(){const n=arguments.length;if(n===0)return;const t=Array.from(arguments);let e;let c=t[n-1];if(c instanceof Object&&c.hitCallback instanceof Function)e=c.hitCallback;else if(c instanceof Function)e=()=>{c(f.create())};else{const n=t.indexOf(\"hitCallback\");if(n!==-1&&t[n+1]instanceof Function)e=t[n+1]}if(e instanceof Function===false)return;try{e()}catch(n){}};f.create=function(){return new t};f.getByName=function(){return new t};f.getAll=function(){return[new t]};f.remove=n;f.loaded=true;c[o]=f;const s=c.dataLayer;if(s instanceof Object){if(s.hide instanceof Object&&typeof s.hide.end===\"function\"){s.hide.end();s.hide.end=()=>{}}if(typeof s.push===\"function\"){const n=function(n){if(n instanceof Object===false)return;if(typeof n.eventCallback!==\"function\")return;setTimeout(n.eventCallback,1);n.eventCallback=()=>{}};s.push=new Proxy(s.push,{apply:function(t,e,c){n(c[0]);return Reflect.apply(t,e,c)}});if(Array.isArray(s)){const t=s.slice();for(const e of t)n(e)}}}if(i instanceof Function&&Array.isArray(i.q)){const n=i.q.slice();i.q.length=0;for(const t of n)f(...t)}})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "google-analytics_cx_api.js",
+   "aliases": [
+    "google-analytics.com/cx/api.js"
+   ],
+   "body": "(function(){\"use strict\";const o=function(){};window.cxApi={chooseVariation:function(){return 0},getChosenVariation:o,setAllowHash:o,setChosenVariation:o,setCookiePath:o,setDomainName:o}})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "google-analytics_ga.js",
+   "aliases": [
+    "google-analytics.com/ga.js"
+   ],
+   "body": "(function(){\"use strict\";const t=function(){};const e=function(){};e.prototype.Na=t;e.prototype.O=t;e.prototype.Sa=t;e.prototype.Ta=t;e.prototype.Va=t;e.prototype._createAsyncTracker=t;e.prototype._getAsyncTracker=t;e.prototype._getPlugin=t;e.prototype.push=function(t){if(typeof t===\"function\"){t();return}if(Array.isArray(t)===false)return;if(typeof t[0]===\"string\"&&/(^|\\.)_link$/.test(t[0])&&typeof t[1]===\"string\")try{window.location.assign(t[1])}catch(t){}if(t[0]===\"_set\"&&t[1]===\"hitCallback\"&&typeof t[2]===\"function\")t[2]()};const o=(function(){const e={};const o=[\"_addIgnoredOrganic _addIgnoredRef _addItem _addOrganic\",\"_addTrans _clearIgnoredOrganic _clearIgnoredRef _clearOrganic\",\"_cookiePathCopy _deleteCustomVar _getName _setAccount\",\"_getAccount _getClientInfo _getDetectFlash _getDetectTitle\",\"_getLinkerUrl _getLocalGifPath _getServiceMode _getVersion\",\"_getVisitorCustomVar _initData _linkByPost\",\"_setAllowAnchor _setAllowHash _setAllowLinker _setCampContentKey\",\"_setCampMediumKey _setCampNameKey _setCampNOKey _setCampSourceKey\",\"_setCampTermKey _setCampaignCookieTimeout _setCampaignTrack _setClientInfo\",\"_setCookiePath _setCookiePersistence _setCookieTimeout _setCustomVar\",\"_setDetectFlash _setDetectTitle _setDomainName _setLocalGifPath\",\"_setLocalRemoteServerMode _setLocalServerMode _setReferrerOverride _setRemoteServerMode\",\"_setSampleRate _setSessionTimeout _setSiteSpeedSampleRate _setSessionCookieTimeout\",\"_setVar _setVisitorCookieTimeout _trackEvent _trackPageLoadTime\",\"_trackPageview _trackSocial _trackTiming _trackTrans\",\"_visitCode\"].join(\" \").split(/\\s+/);for(const r of o)e[r]=t;e._getLinkerUrl=function(t){return t};e._link=function(t){if(typeof t!==\"string\")return;try{window.location.assign(t)}catch(t){}};return e})();const r=function(){};r.prototype._anonymizeIP=t;r.prototype._createTracker=t;r.prototype._forceSSL=t;r.prototype._getPlugin=t;r.prototype._getTracker=function(){return o};r.prototype._getTrackerByName=function(){return o};r.prototype._getTrackers=t;r.prototype.aa=t;r.prototype.ab=t;r.prototype.hb=t;r.prototype.la=t;r.prototype.oa=t;r.prototype.pa=t;r.prototype.u=t;const n=new r;window._gat=n;const a=new e;(function(){const t=window._gaq||[];if(Array.isArray(t))while(t[0])a.push(t.shift())})();window._gaq=a.qf=a})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "google-analytics_inpage_linkid.js",
+   "aliases": [
+    "google-analytics.com/inpage_linkid.js"
+   ],
+   "body": "(function(){\"use strict\";window._gaq=window._gaq||{push:function(){}}})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "google-ima.js",
+   "aliases": [
+    "google-ima3"
+   ],
+   "body": "\"use strict\";if(!window.google||!window.google.ima||!window.google.ima.VERSION){const e=\"3.764.0\";const t={};class r{constructor(e){const t=document.createElement(\"div\");t.style.setProperty(\"display\",\"none\",\"important\");t.style.setProperty(\"visibility\",\"collapse\",\"important\");e.appendChild(t)}destroy(){}initialize(){}}class s{constructor(){this.c=true;this.f={};this.i=false;this.l=\"\";this.p=\"\";this.r=0;this.t=\"\";this.v=\"\"}getCompanionBackfill(){}getDisableCustomPlaybackForIOS10Plus(){return this.i}getFeatureFlags(){return this.f}getLocale(){return this.l}getNumRedirects(){return this.r}getPlayerType(){return this.t}getPlayerVersion(){return this.v}getPpid(){return this.p}isCookiesEnabled(){return this.c}setAutoPlayAdBreaks(){}setCompanionBackfill(){}setCookiesEnabled(e){this.c=!!e}setDisableCustomPlaybackForIOS10Plus(e){this.i=!!e}setFeatureFlags(e){this.f=e}setLocale(e){this.l=e}setNumRedirects(e){this.r=e}setPlayerType(e){this.t=e}setPlayerVersion(e){this.v=e}setPpid(e){this.p=e}setSessionId(){}setVpaidAllowed(){}setVpaidMode(){}getDisableFlashAds(){}setDisableFlashAds(){}}s.CompanionBackfillMode={ALWAYS:\"always\",ON_MASTER_AD:\"on_master_ad\"};s.VpaidMode={DISABLED:0,ENABLED:1,INSECURE:2};class n{constructor(){this.listeners=new Map}_dispatch(e){let t=this.listeners.get(e.type);t=t?Array.from(t.values()):[];for(const r of t)try{r(e)}catch(e){console.error(e)}}addEventListener(e,t,r,s){if(!Array.isArray(e))e=[e];for(const r of e){if(!this.listeners.has(r))this.listeners.set(r,new Map);this.listeners.get(r).set(t,t.bind(s||this))}}removeEventListener(e,t){if(!Array.isArray(e))e=[e];for(const r of e){const e=this.listeners.get(r);if(e)e.delete(t)}}}class i extends n{constructor(){super();this.settings=new s}contentComplete(){}destroy(){}getSettings(){return this.settings}getVersion(){return e}requestAds(e,r){requestAnimationFrame(()=>{const{ADS_MANAGER_LOADED:s}=T.Type;const n=new t.AdsManagerLoadedEvent(s,e,r);this._dispatch(n)});const s=new t.AdError(\"adPlayError\",1205,1205,\"The browser prevented playback initiated without user interaction.\",e,r);requestAnimationFrame(()=>{this._dispatch(new t.AdErrorEvent(s))})}}class a extends n{constructor(){super();this.volume=1;this._enablePreloading=false}collapse(){}configureAdsManager(){}destroy(){}discardAdBreak(){}expand(){}focus(){}getAdSkippableState(){return false}getCuePoints(){return[0]}getCurrentAd(){return c}getCurrentAdCuePoints(){return[]}getRemainingTime(){return 0}getVolume(){return this.volume}init(){if(this._enablePreloading)this._dispatch(new t.AdEvent(p.Type.LOADED))}isCustomClickTrackingUsed(){return false}isCustomPlaybackUsed(){return false}pause(){}requestNextAdBreak(){}resize(){}resume(){}setVolume(e){this.volume=e}skip(){}start(){requestAnimationFrame(()=>{for(const e of[p.Type.LOADED,p.Type.STARTED,p.Type.CONTENT_PAUSE_REQUESTED,p.Type.AD_BUFFERING,p.Type.FIRST_QUARTILE,p.Type.MIDPOINT,p.Type.THIRD_QUARTILE,p.Type.COMPLETE,p.Type.ALL_ADS_COMPLETED,p.Type.CONTENT_RESUME_REQUESTED])try{this._dispatch(new t.AdEvent(e))}catch(e){console.error(e)}})}stop(){}updateAdsRenderingSettings(){}}class o{}class d{setAdWillAutoPlay(){}setAdWillPlayMuted(){}setContinuousPlayback(){}}class u{getAdPosition(){return 1}getIsBumper(){return false}getMaxDuration(){return-1}getPodIndex(){return 1}getTimeOffset(){return 0}getTotalAds(){return 1}}class l{constructor(){this._pi=new u}getAdId(){return\"\"}getAdPodInfo(){return this._pi}getAdSystem(){return\"\"}getAdvertiserName(){return\"\"}getApiFramework(){return null}getCompanionAds(){return[]}getContentType(){return\"\"}getCreativeAdId(){return\"\"}getCreativeId(){return\"\"}getDealId(){return\"\"}getDescription(){return\"\"}getDuration(){return 8.5}getHeight(){return 0}getMediaUrl(){return null}getMinSuggestedDuration(){return-2}getSkipTimeOffset(){return-1}getSurveyUrl(){return null}getTitle(){return\"\"}getTraffickingParameters(){return{}}getTraffickingParametersString(){return\"\"}getUiElements(){return[\"\"]}getUniversalAdIdRegistry(){return\"unknown\"}getUniversalAdIds(){return[new R]}getUniversalAdIdValue(){return\"unknown\"}getVastMediaBitrate(){return 0}getVastMediaHeight(){return 0}getVastMediaWidth(){return 0}getWidth(){return 0}getWrapperAdIds(){return[\"\"]}getWrapperAdSystems(){return[\"\"]}getWrapperCreativeIds(){return[\"\"]}isLinear(){return true}isSkippable(){return true}}class g{getAdSlotId(){return\"\"}getContent(){return\"\"}getContentType(){return\"\"}getHeight(){return 1}getWidth(){return 1}}class A{constructor(e,t,r,s,n,i){this.errorCode=t;this.message=s;this.type=e;this.adsRequest=n;this.userRequestContext=i;this.vastErrorCode=r}getErrorCode(){return this.errorCode}getInnerError(){return null}getMessage(){return this.message}getType(){return this.type}getVastErrorCode(){return this.vastErrorCode}toString(){return`AdError ${this.errorCode}: ${this.message}`}}A.ErrorCode={};A.Type={};const E=()=>{try{for(const e of Object.values(window.vidible._getContexts())){const t=e.getPlayer();if(!t)continue;const r=t.div;if(!r)continue;if(r.innerHTML.includes(\"www.engadget.com\"))return true}}catch{}return false};const c=E()?void 0:new l;class p{constructor(e){this.type=e}getAd(){return c}getAdData(){return{}}}p.Type={AD_BREAK_READY:\"adBreakReady\",AD_BUFFERING:\"adBuffering\",AD_CAN_PLAY:\"adCanPlay\",AD_METADATA:\"adMetadata\",AD_PROGRESS:\"adProgress\",ALL_ADS_COMPLETED:\"allAdsCompleted\",CLICK:\"click\",COMPLETE:\"complete\",CONTENT_PAUSE_REQUESTED:\"contentPauseRequested\",CONTENT_RESUME_REQUESTED:\"contentResumeRequested\",DURATION_CHANGE:\"durationChange\",EXPANDED_CHANGED:\"expandedChanged\",FIRST_QUARTILE:\"firstQuartile\",IMPRESSION:\"impression\",INTERACTION:\"interaction\",LINEAR_CHANGE:\"linearChange\",LINEAR_CHANGED:\"linearChanged\",LOADED:\"loaded\",LOG:\"log\",MIDPOINT:\"midpoint\",PAUSED:\"pause\",RESUMED:\"resume\",SKIPPABLE_STATE_CHANGED:\"skippableStateChanged\",SKIPPED:\"skip\",STARTED:\"start\",THIRD_QUARTILE:\"thirdQuartile\",USER_CLOSE:\"userClose\",VIDEO_CLICKED:\"videoClicked\",VIDEO_ICON_CLICKED:\"videoIconClicked\",VIEWABLE_IMPRESSION:\"viewable_impression\",VOLUME_CHANGED:\"volumeChange\",VOLUME_MUTED:\"mute\"};class h{constructor(e){this.type=\"adError\";this.error=e}getError(){return this.error}getUserRequestContext(){return this.error?.userRequestContext||{}}}h.Type={AD_ERROR:\"adError\"};const C=new a;class T{constructor(e,t,r){this.type=e;this.adsRequest=t;this.userRequestContext=r}getAdsManager(e,t){if(t&&t.enablePreloading)C._enablePreloading=true;return C}getUserRequestContext(){return this.userRequestContext||{}}}T.Type={ADS_MANAGER_LOADED:\"adsManagerLoaded\"};class I{}I.Type={CUSTOM_CONTENT_LOADED:\"deprecated-event\"};class D{}D.CreativeType={ALL:\"All\",FLASH:\"Flash\",IMAGE:\"Image\"};D.ResourceType={ALL:\"All\",HTML:\"Html\",IFRAME:\"IFrame\",STATIC:\"Static\"};D.SizeCriteria={IGNORE:\"IgnoreSize\",SELECT_EXACT_MATCH:\"SelectExactMatch\",SELECT_NEAR_MATCH:\"SelectNearMatch\"};class m{getCuePoints(){return[]}}class y{}class R{getAdIdRegistry(){return\"\"}getAdIdValue(){return\"\"}}Object.assign(t,{AdCuePoints:m,AdDisplayContainer:r,AdError:A,AdErrorEvent:h,AdEvent:p,AdPodInfo:u,AdProgressData:y,AdsLoader:i,AdsManager:C,AdsManagerLoadedEvent:T,AdsRenderingSettings:o,AdsRequest:d,CompanionAd:g,CompanionAdSelectionSettings:D,CustomContentLoadedEvent:I,gptProxyInstance:{},ImaSdkSettings:s,OmidAccessMode:{DOMAIN:\"domain\",FULL:\"full\",LIMITED:\"limited\"},OmidVerificationVendor:{1:\"OTHER\",2:\"GOOGLE\",GOOGLE:2,OTHER:1},settings:new s,UiElements:{AD_ATTRIBUTION:\"adAttribution\",COUNTDOWN:\"countdown\"},UniversalAdIdInfo:R,VERSION:e,ViewMode:{FULLSCREEN:\"fullscreen\",NORMAL:\"normal\"}});if(!window.google)window.google={};window.google.ima=t}\n/*\nad.doubleclick.net bid.g.doubleclick.net ggpht.com google.co.uk google.com\ngoogleads.g.doubleclick.net googleads4.g.doubleclick.net googleadservices.com\ngooglesyndication.com googleusercontent.com gstatic.com gvt1.com prod.google.com\npubads.g.doubleclick.net s0.2mdn.net static.doubleclick.net\nsurveys.g.doubleclick.net youtube.com ytimg.com\n*/",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "googlesyndication_adsbygoogle.js",
+   "aliases": [
+    "googlesyndication.com/adsbygoogle.js",
+    "googlesyndication-adsbygoogle"
+   ],
+   "body": "(function(){self.adsbygoogle=self.adsbygoogle||{loaded:true,push:function(){}};let t=1;const e=e=>{const a=document.createElement(\"iframe\");a.id=`aswift_${t}`;a.setAttribute(\"name\",a.id);t+=1;e.dataset.adsbygoogleStatus=\"loading\";e.dataset.adStatus=\"loading\";e.appendChild(a);a.addEventListener(\"load\",()=>{e.dataset.adsbygoogleStatus=\"done\";e.dataset.adStatus=\"filled\";a.dataset.loadComplete=\"true\"},{once:true});a.contentWindow.location=\"data:text/html;charset=utf-8;base64,PCFET0NUWVBFIGh0bWw+DQo8aHRtbD4NCiAgICA8aGVhZD48dGl0bGU+PC90aXRsZT48L2hlYWQ+DQogICAgPGJvZHk+PC9ib2R5Pg0KPC9odG1sPg==\"};const a=()=>{const t=document.querySelectorAll(\".adsbygoogle:not([data-ad-status][data-adsbygoogle-status])\");for(const a of t)e(a)};a();let o=new MutationObserver(()=>{if(a.timer!==void 0)return;a.timer=self.requestAnimationFrame(()=>{a.timer=void 0;a()})});o.observe(document,{attributes:true,attributeFilter:[\"class\"],childList:true,subtree:true});setTimeout(()=>{o.disconnect();o=void 0},2e4)})();\n/*\npagead2.googlesyndication.com/pagead/js/adsbygoogle.js,adsbygoogle-placeholder,adsbygoogleStatus,google_ad_channel,google_ad_client,google_ad_format,google_ad_frequency_hint,google_ad_height,google_ad_host,google_ad_host_channel,google_ad_modifications,google_ad_region,google_ad_resizable,google_ad_resize,google_ad_section,google_ad_semantic_area,google_ad_width,google_adbreak_test,google_ads_frame,google_ads_iframe,google_adtest,google_admob_interstitial_slot,google_admob_rewarded_slot,google_admob_ads_only,google-adsense-platform-account,google_adsense_settings,google_ama_config,google-ama-order-assurance,google_ama_settings,google_ama_state,google_apltlad,google_audio_sense,google-auto-placed-read-aloud-player-reserved,google_debug_params,google_full_width_responsive,google_full_width_responsive_allowed,google_image_requests,google_js_errors,google_js_reporting_queue,google_loader_features_used,google_llp,google_logging_queue,google_max_ad_content_rating,google_measure_js_timing,google_ml_rank,google_overlays,google_override_format,google_package,google_page_url,google_persistent_state_async,google_pgb_reactive,google_placement_id,google_prev_ad_formats_by_region,google_prev_ad_slotnames_by_region,google_reactive_ad_format,google_reactive_ads_global_state,google_resizing_height,google_resizing_width,google_responsive_auto_format,google_responsive_dummy_ad,google_responsive_formats,google_restrict_data_processing,google_rum_task_id_counter,google_safe_for_responsive_override,google_shadow_mode,google_srt,google_tag_for_under_age_of_consent,google_tag_origin,google_tag_partner,google_traffic_source,google_unique_id,googletag\n*/",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "googletagservices_gpt.js",
+   "aliases": [
+    "googletagservices.com/gpt.js",
+    "googletagservices-gpt"
+   ],
+   "body": "(function(){\"use strict\";const e=function(){}.bind();const t=function(){return this};const n=function(){return null};const i=function(){return[]};const o=function(){return\"\"};const r={addEventListener:t,enableSyncLoading:e,setRefreshUnfilledSlots:e};const s={addEventListener:t,setContent:e};const a=function(){};let c=a.prototype;c.display=e;c.get=n;c.set=t;c.setClickUrl=t;c.setTagForChildDirectedTreatment=t;c.setTargeting=t;c.updateTargetingFromMap=t;const g={addEventListener:t,clear:e,clearCategoryExclusions:t,clearTagForChildDirectedTreatment:t,clearTargeting:t,collapseEmptyDivs:e,defineOutOfPagePassback:function(){return new a},definePassback:function(){return new a},disableInitialLoad:e,display:e,enableAsyncRendering:e,enableLazyLoad:e,enableSingleRequest:e,enableSyncRendering:e,enableVideoAds:e,get:n,getAttributeKeys:i,getTargeting:i,getTargetingKeys:i,getSlots:i,refresh:e,removeEventListener:e,set:t,setCategoryExclusion:t,setCentering:e,setCookieOptions:t,setForceSafeFrame:t,setLocation:t,setPublisherProvidedId:t,setPrivacySettings:t,setRequestNonPersonalizedAds:t,setSafeFrameConfig:t,setTagForChildDirectedTreatment:t,setTargeting:t,setVideoContent:t,updateCorrelator:e};const d=function(){};c=d.prototype;c.addSize=t;c.build=n;const l=function(){};c=l.prototype;c.addService=t;c.clearCategoryExclusions=t;c.clearTargeting=t;c.defineSizeMapping=t;c.get=n;c.getAdUnitPath=i;c.getAttributeKeys=i;c.getCategoryExclusions=i;c.getDomId=o;c.getResponseInformation=n;c.getSlotElementId=o;c.getSlotId=t;c.getTargeting=i;c.getTargetingKeys=i;c.set=t;c.setCategoryExclusion=t;c.setClickUrl=t;c.setCollapseEmptyDiv=t;c.setTargeting=t;c.updateTargetingFromMap=t;const u=window.googletag||{};const f=u.cmd||[];u.apiReady=true;u.cmd=[];u.cmd.push=function(e){try{e()}catch(e){}return 1};u.companionAds=function(){return r};u.content=function(){return s};u.defineOutOfPageSlot=function(){return new l};u.defineSlot=function(){return new l};u.destroySlots=e;u.disablePublisherConsole=e;u.display=e;u.enableServices=e;u.getVersion=o;u.pubads=function(){return g};u.pubadsReady=true;u.setAdIframeTitle=e;u.sizeMapping=function(){return new d};window.googletag=u;while(f.length!==0)u.cmd.push(f.shift())})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "hd-main.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";const e={};const d=function(){};const f=[\"$j\",\"Ad\",\"Bd\",\"Cd\",\"Dd\",\"Ed\",\"Fd\",\"Gd\",\"Hd\",\"Id\",\"Jd\",\"Nj\",\"Oc\",\"Pc\",\"Pe\",\"Qc\",\"Qe\",\"Rc\",\"Re\",\"Ri\",\"Sc\",\"Tc\",\"Uc\",\"Vc\",\"Wc\",\"Wg\",\"Xc\",\"Xg\",\"Yc\",\"Yd\",\"ad\",\"ae\",\"bd\",\"bf\",\"cd\",\"dd\",\"ed\",\"ef\",\"ek\",\"fd\",\"fg\",\"fh\",\"fk\",\"gd\",\"hd\",\"ig\",\"ij\",\"jd\",\"kd\",\"ke\",\"ld\",\"md\",\"mi\",\"nd\",\"od\",\"oh\",\"pd\",\"pf\",\"qd\",\"rd\",\"sd\",\"td\",\"ud\",\"vd\",\"wd\",\"wg\",\"xd\",\"xh\",\"yd\",\"zd\",\"$d\",\"$e\",\"$k\",\"Ae\",\"Af\",\"Aj\",\"Be\",\"Ce\",\"De\",\"Ee\",\"Ek\",\"Eo\",\"Ep\",\"Fe\",\"Fo\",\"Ge\",\"Gh\",\"Hk\",\"Ie\",\"Ip\",\"Je\",\"Ke\",\"Kk\",\"Kq\",\"Le\",\"Lh\",\"Lk\",\"Me\",\"Mm\",\"Ne\",\"Oe\",\"Pe\",\"Qe\",\"Re\",\"Rp\",\"Se\",\"Te\",\"Ue\",\"Ve\",\"Vp\",\"We\",\"Xd\",\"Xe\",\"Yd\",\"Ye\",\"Zd\",\"Ze\",\"Zf\",\"Zk\",\"ae\",\"af\",\"al\",\"be\",\"bf\",\"bg\",\"ce\",\"cp\",\"df\",\"di\",\"ee\",\"ef\",\"fe\",\"ff\",\"gf\",\"gm\",\"he\",\"hf\",\"ie\",\"je\",\"jf\",\"ke\",\"kf\",\"kl\",\"le\",\"lf\",\"lk\",\"mf\",\"mg\",\"mn\",\"nf\",\"oe\",\"of\",\"pe\",\"pf\",\"pg\",\"qe\",\"qf\",\"re\",\"rf\",\"se\",\"sf\",\"te\",\"tf\",\"ti\",\"ue\",\"uf\",\"ve\",\"vf\",\"we\",\"wf\",\"wg\",\"wi\",\"xe\",\"ye\",\"yf\",\"yk\",\"yl\",\"ze\",\"zf\",\"zk\"];for(let c=0;c<f.length;c++)e[f[c]]=d;window.L=window.J=e})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "nitropay_ads.js",
+   "aliases": [],
+   "body": "(function(){if(window.nitroAds)return;const n=function(){}.bind();const i={createAd:n,queue:[]};window.nitroAds=i})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "nobab2.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";const t=document.currentScript;if(t===null)return;const n=t.src;if(typeof n!==\"string\")return;const e=new RegExp(\"^https?://[\\\\w-]+\\\\.(\"+[\"adclixx\\\\.net\",\"adnetasia\\\\.com\",\"adtrackers\\\\.net\",\"bannertrack\\\\.net\"].join(\"|\")+\")/.\");if(e.test(n)===false)return;window.nH7eXzOsG=858})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "noeval.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";const n=console.log.bind(console);window.eval=new Proxy(window.eval,{apply:function(o,e,t){n(`Document tried to eval... ${t[0]}\\n`)}})})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "noeval-silent.js",
+   "aliases": [
+    "silent-noeval.js"
+   ],
+   "body": "(function(){\"use strict\";window.eval=new Proxy(window.eval,{apply:function(){}})})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "nofab.js",
+   "aliases": [
+    "fuckadblock.js-3.2.0"
+   ],
+   "body": "(function(){\"use strict\";const o=function(){};const t=function(){};t.prototype.check=o;t.prototype.clearEvent=o;t.prototype.emitEvent=o;t.prototype.on=function(o,t){if(!o)t();return this};t.prototype.onDetected=function(){return this};t.prototype.onNotDetected=function(o){o();return this};t.prototype.setOption=o;t.prototype.options={set:o,get:o};const e=new t;const n={get:function(){return t},set:function(){}};const c={get:function(){return e},set:function(){}};if(window.hasOwnProperty(\"FuckAdBlock\"))window.FuckAdBlock=t;else Object.defineProperty(window,\"FuckAdBlock\",n);if(window.hasOwnProperty(\"BlockAdBlock\"))window.BlockAdBlock=t;else Object.defineProperty(window,\"BlockAdBlock\",n);if(window.hasOwnProperty(\"SniffAdBlock\"))window.SniffAdBlock=t;else Object.defineProperty(window,\"SniffAdBlock\",n);if(window.hasOwnProperty(\"fuckAdBlock\"))window.fuckAdBlock=e;else Object.defineProperty(window,\"fuckAdBlock\",c);if(window.hasOwnProperty(\"blockAdBlock\"))window.blockAdBlock=e;else Object.defineProperty(window,\"blockAdBlock\",c);if(window.hasOwnProperty(\"sniffAdBlock\"))window.sniffAdBlock=e;else Object.defineProperty(window,\"sniffAdBlock\",c)})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "noop-0.1s.mp3",
+   "aliases": [
+    "noopmp3-0.1s",
+    "abp-resource:blank-mp3"
+   ],
+   "body": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU2LjQwLjEwMQAAAAAAAAAAAAAA//tUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAGAAADAABgYGBgYGBgYGBgYGBgYGBggICAgICAgICAgICAgICAgICgoKCgoKCgoKCgoKCgoKCgwMDAwMDAwMDAwMDAwMDAwMDg4ODg4ODg4ODg4ODg4ODg4P////////////////////8AAAAATGF2YzU2LjYwAAAAAAAAAAAAAAAAJAAAAAAAAAAAAwDNZKlY//sUZAAP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAETEFNRTMuOTkuNVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZB4P8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZDwP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZFoP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZHgP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZJYP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
+   "contentType": "audio/mp3;base64"
+  },
+  {
+   "name": "noop-0.5s.mp3",
+   "aliases": [],
+   "body": "SUQzBAAAAAAAI1RTU0UAAAAPAAADTGF2ZjU4LjI5LjEwMAAAAAAAAAAAAAAA//tUAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAASW5mbwAAAA8AAAAWAAAJAAAgICAgKioqKio1NTU1QEBAQEBKSkpKVVVVVVVgYGBgampqamp1dXV1gICAgICKioqKlZWVlZWgoKCgoKqqqqq1tbW1tcDAwMDKysrKytXV1dXg4ODg4Orq6ur19fX19f////8AAAAATGF2YzU4LjU0AAAAAAAAAAAAAAAAJAMAAAAAAAAACQDI0dkC//sUZAAP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAETEFNRTMuMTAwVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZB4P8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZDwP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZFoP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZHgP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZJYP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZLQP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZNIP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVMQU1FMy4xMDBVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV//sUZOGP8AAAaQAAAAgAAA0gAAABAAABpAAAACAAADSAAAAEVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVVV",
+   "contentType": "audio/mp3;base64"
+  },
+  {
+   "name": "noop-1s.mp4",
+   "aliases": [
+    "noopmp4-1s",
+    "abp-resource:blank-mp4"
+   ],
+   "body": "AAAAHGZ0eXBNNFYgAAACAGlzb21pc28yYXZjMQAAAAhmcmVlAAAGF21kYXTeBAAAbGliZmFhYyAxLjI4AABCAJMgBDIARwAAArEGBf//rdxF6b3m2Ui3lizYINkj7u94MjY0IC0gY29yZSAxNDIgcjIgOTU2YzhkOCAtIEguMjY0L01QRUctNCBBVkMgY29kZWMgLSBDb3B5bGVmdCAyMDAzLTIwMTQgLSBodHRwOi8vd3d3LnZpZGVvbGFuLm9yZy94MjY0Lmh0bWwgLSBvcHRpb25zOiBjYWJhYz0wIHJlZj0zIGRlYmxvY2s9MTowOjAgYW5hbHlzZT0weDE6MHgxMTEgbWU9aGV4IHN1Ym1lPTcgcHN5PTEgcHN5X3JkPTEuMDA6MC4wMCBtaXhlZF9yZWY9MSBtZV9yYW5nZT0xNiBjaHJvbWFfbWU9MSB0cmVsbGlzPTEgOHg4ZGN0PTAgY3FtPTAgZGVhZHpvbmU9MjEsMTEgZmFzdF9wc2tpcD0xIGNocm9tYV9xcF9vZmZzZXQ9LTIgdGhyZWFkcz02IGxvb2thaGVhZF90aHJlYWRzPTEgc2xpY2VkX3RocmVhZHM9MCBucj0wIGRlY2ltYXRlPTEgaW50ZXJsYWNlZD0wIGJsdXJheV9jb21wYXQ9MCBjb25zdHJhaW5lZF9pbnRyYT0wIGJmcmFtZXM9MCB3ZWlnaHRwPTAga2V5aW50PTI1MCBrZXlpbnRfbWluPTI1IHNjZW5lY3V0PTQwIGludHJhX3JlZnJlc2g9MCByY19sb29rYWhlYWQ9NDAgcmM9Y3JmIG1idHJlZT0xIGNyZj0yMy4wIHFjb21wPTAuNjAgcXBtaW49MCBxcG1heD02OSBxcHN0ZXA9NCB2YnZfbWF4cmF0ZT03NjggdmJ2X2J1ZnNpemU9MzAwMCBjcmZfbWF4PTAuMCBuYWxfaHJkPW5vbmUgZmlsbGVyPTAgaXBfcmF0aW89MS40MCBhcT0xOjEuMDAAgAAAAFZliIQL8mKAAKvMnJycnJycnJycnXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXiEASZACGQAjgCEASZACGQAjgAAAAAdBmjgX4GSAIQBJkAIZACOAAAAAB0GaVAX4GSAhAEmQAhkAI4AhAEmQAhkAI4AAAAAGQZpgL8DJIQBJkAIZACOAIQBJkAIZACOAAAAABkGagC/AySEASZACGQAjgAAAAAZBmqAvwMkhAEmQAhkAI4AhAEmQAhkAI4AAAAAGQZrAL8DJIQBJkAIZACOAAAAABkGa4C/AySEASZACGQAjgCEASZACGQAjgAAAAAZBmwAvwMkhAEmQAhkAI4AAAAAGQZsgL8DJIQBJkAIZACOAIQBJkAIZACOAAAAABkGbQC/AySEASZACGQAjgCEASZACGQAjgAAAAAZBm2AvwMkhAEmQAhkAI4AAAAAGQZuAL8DJIQBJkAIZACOAIQBJkAIZACOAAAAABkGboC/AySEASZACGQAjgAAAAAZBm8AvwMkhAEmQAhkAI4AhAEmQAhkAI4AAAAAGQZvgL8DJIQBJkAIZACOAAAAABkGaAC/AySEASZACGQAjgCEASZACGQAjgAAAAAZBmiAvwMkhAEmQAhkAI4AhAEmQAhkAI4AAAAAGQZpAL8DJIQBJkAIZACOAAAAABkGaYC/AySEASZACGQAjgCEASZACGQAjgAAAAAZBmoAvwMkhAEmQAhkAI4AAAAAGQZqgL8DJIQBJkAIZACOAIQBJkAIZACOAAAAABkGawC/AySEASZACGQAjgAAAAAZBmuAvwMkhAEmQAhkAI4AhAEmQAhkAI4AAAAAGQZsAL8DJIQBJkAIZACOAAAAABkGbIC/AySEASZACGQAjgCEASZACGQAjgAAAAAZBm0AvwMkhAEmQAhkAI4AhAEmQAhkAI4AAAAAGQZtgL8DJIQBJkAIZACOAAAAABkGbgCvAySEASZACGQAjgCEASZACGQAjgAAAAAZBm6AnwMkhAEmQAhkAI4AhAEmQAhkAI4AhAEmQAhkAI4AhAEmQAhkAI4AAAAhubW9vdgAAAGxtdmhkAAAAAAAAAAAAAAAAAAAD6AAABDcAAQAAAQAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAwAAAzB0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAABAAAAAAAAA+kAAAAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAALAAAACQAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAPpAAAAAAABAAAAAAKobWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAB1MAAAdU5VxAAAAAAALWhkbHIAAAAAAAAAAHZpZGUAAAAAAAAAAAAAAABWaWRlb0hhbmRsZXIAAAACU21pbmYAAAAUdm1oZAAAAAEAAAAAAAAAAAAAACRkaW5mAAAAHGRyZWYAAAAAAAAAAQAAAAx1cmwgAAAAAQAAAhNzdGJsAAAAr3N0c2QAAAAAAAAAAQAAAJ9hdmMxAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAALAAkABIAAAASAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGP//AAAALWF2Y0MBQsAN/+EAFWdCwA3ZAsTsBEAAAPpAADqYA8UKkgEABWjLg8sgAAAAHHV1aWRraEDyXyRPxbo5pRvPAyPzAAAAAAAAABhzdHRzAAAAAAAAAAEAAAAeAAAD6QAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQAAAAEAAAABAAAAAQAAAIxzdHN6AAAAAAAAAAAAAAAeAAADDwAAAAsAAAALAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAACgAAAAoAAAAKAAAAiHN0Y28AAAAAAAAAHgAAAEYAAANnAAADewAAA5gAAAO0AAADxwAAA+MAAAP2AAAEEgAABCUAAARBAAAEXQAABHAAAASMAAAEnwAABLsAAATOAAAE6gAABQYAAAUZAAAFNQAABUgAAAVkAAAFdwAABZMAAAWmAAAFwgAABd4AAAXxAAAGDQAABGh0cmFrAAAAXHRraGQAAAADAAAAAAAAAAAAAAACAAAAAAAABDcAAAAAAAAAAAAAAAEBAAAAAAEAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAkZWR0cwAAABxlbHN0AAAAAAAAAAEAAAQkAAADcAABAAAAAAPgbWRpYQAAACBtZGhkAAAAAAAAAAAAAAAAAAC7gAAAykBVxAAAAAAALWhkbHIAAAAAAAAAAHNvdW4AAAAAAAAAAAAAAABTb3VuZEhhbmRsZXIAAAADi21pbmYAAAAQc21oZAAAAAAAAAAAAAAAJGRpbmYAAAAcZHJlZgAAAAAAAAABAAAADHVybCAAAAABAAADT3N0YmwAAABnc3RzZAAAAAAAAAABAAAAV21wNGEAAAAAAAAAAQAAAAAAAAAAAAIAEAAAAAC7gAAAAAAAM2VzZHMAAAAAA4CAgCIAAgAEgICAFEAVBbjYAAu4AAAADcoFgICAAhGQBoCAgAECAAAAIHN0dHMAAAAAAAAAAgAAADIAAAQAAAAAAQAAAkAAAAFUc3RzYwAAAAAAAAAbAAAAAQAAAAEAAAABAAAAAgAAAAIAAAABAAAAAwAAAAEAAAABAAAABAAAAAIAAAABAAAABgAAAAEAAAABAAAABwAAAAIAAAABAAAACAAAAAEAAAABAAAACQAAAAIAAAABAAAACgAAAAEAAAABAAAACwAAAAIAAAABAAAADQAAAAEAAAABAAAADgAAAAIAAAABAAAADwAAAAEAAAABAAAAEAAAAAIAAAABAAAAEQAAAAEAAAABAAAAEgAAAAIAAAABAAAAFAAAAAEAAAABAAAAFQAAAAIAAAABAAAAFgAAAAEAAAABAAAAFwAAAAIAAAABAAAAGAAAAAEAAAABAAAAGQAAAAIAAAABAAAAGgAAAAEAAAABAAAAGwAAAAIAAAABAAAAHQAAAAEAAAABAAAAHgAAAAIAAAABAAAAHwAAAAQAAAABAAAA4HN0c3oAAAAAAAAAAAAAADMAAAAaAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAAAJAAAACQAAAAkAAACMc3RjbwAAAAAAAAAfAAAALAAAA1UAAANyAAADhgAAA6IAAAO+AAAD0QAAA+0AAAQAAAAEHAAABC8AAARLAAAEZwAABHoAAASWAAAEqQAABMUAAATYAAAE9AAABRAAAAUjAAAFPwAABVIAAAVuAAAFgQAABZ0AAAWwAAAFzAAABegAAAX7AAAGFwAAAGJ1ZHRhAAAAWm1ldGEAAAAAAAAAIWhkbHIAAAAAAAAAAG1kaXJhcHBsAAAAAAAAAAAAAAAALWlsc3QAAAAlqXRvbwAAAB1kYXRhAAAAAQAAAABMYXZmNTUuMzMuMTAw",
+   "contentType": "video/mp4;base64"
+  },
+  {
+   "name": "noop.css",
+   "aliases": [],
+   "body": "/* */",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "noop.html",
+   "aliases": [
+    "noopframe"
+   ],
+   "body": "<!DOCTYPE html>\n<html>\n    <head><title></title></head>\n    <body></body>\n</html>",
+   "contentType": "text/html"
+  },
+  {
+   "name": "noop.js",
+   "aliases": [
+    "noopjs",
+    "abp-resource:blank-js"
+   ],
+   "body": "(function(){\"use strict\"})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "noop.json",
+   "aliases": [
+    "noopjson"
+   ],
+   "body": "{}",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "noop.txt",
+   "aliases": [
+    "nooptext"
+   ],
+   "body": "",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "noop-vast2.xml",
+   "aliases": [
+    "noopvast-2.0"
+   ],
+   "body": "<VAST version=\"2.0\"></VAST>",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "noop-vast3.xml",
+   "aliases": [
+    "noopvast-3.0"
+   ],
+   "body": "<VAST version=\"3.0\"></VAST>",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "noop-vast4.xml",
+   "aliases": [
+    "noopvast-4.0"
+   ],
+   "body": "<VAST version=\"4.0\"></VAST>",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "noop-vmap1.xml",
+   "aliases": [
+    "noop-vmap1.0.xml",
+    "noopvmap-1.0"
+   ],
+   "body": "<vmap:VMAP xmlns:vmap=\"http://www.iab.net/videosuite/vmap\" version=\"1.0\"></vmap:VMAP>",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "outbrain-widget.js",
+   "aliases": [
+    "widgets.outbrain.com/outbrain.js"
+   ],
+   "body": "(function(){\"use strict\";const e=function(){};const r={};const c=[\"callClick\",\"callLoadMore\",\"callRecs\",\"callUserZapping\",\"callWhatIs\",\"cancelRecommendation\",\"cancelRecs\",\"closeCard\",\"closeModal\",\"closeTbx\",\"errorInjectionHandler\",\"getCountOfRecs\",\"getStat\",\"imageError\",\"manualVideoClicked\",\"onOdbReturn\",\"onVideoClick\",\"pagerLoad\",\"recClicked\",\"refreshSpecificWidget\",\"renderSpaWidgets\",\"refreshWidget\",\"reloadWidget\",\"researchWidget\",\"returnedError\",\"returnedHtmlData\",\"returnedIrdData\",\"returnedJsonData\",\"scrollLoad\",\"showDescription\",\"showRecInIframe\",\"userZappingMessage\",\"zappingFormAction\"];r.extern={video:{getVideoRecs:e,videoClicked:e}};c.forEach(function(c){r.extern[c]=e});window.OBR=window.OBR||r})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "piano-analytics.js",
+   "aliases": [],
+   "body": "self.pa={getVisitorId(){},sendEvent(){}};",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "popads.js",
+   "aliases": [
+    "popads.net.js",
+    "prevent-popads-net.js"
+   ],
+   "body": "(function(){\"use strict\";const n=String.fromCharCode(Date.now()%26+97)+Math.floor(Math.random()*982451653+982451653).toString(36);const o=window.onerror;window.onerror=function(e,t,r,i,d){if(typeof e===\"string\"&&e.indexOf(n)!==-1)return true;if(o instanceof Function)return o(e,t,r,i,d)}.bind();const e=function(){throw new ReferenceError(n)};delete window.PopAds;delete window.popns;Object.defineProperties(window,{PopAds:{set:e},popns:{set:e}})})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "popads-dummy.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";delete window.PopAds;delete window.popns;Object.defineProperties(window,{PopAds:{value:{}},popns:{value:{}}})})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "prebid-ads.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";window.canRunAds=true;window.isAdBlockActive=false})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "scorecardresearch_beacon.js",
+   "aliases": [
+    "scorecardresearch.com/beacon.js"
+   ],
+   "body": "(function(){\"use strict\";window.COMSCORE={purge:function(){window._comscore=[]},beacon:function(){}}})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "sensors-analytics.js",
+   "aliases": [],
+   "body": "(function(){\"use strict\";const t=function(){};window.sensorsDataAnalytic201505={init:t,quick:t,register:t,track:t}})();",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "MIME_TYPE_STUB.flv",
+   "aliases": [],
+   "body": "RkxWAQEAAAAJAAAAABIAALgAAAAAAAAAAgAKb25NZXRhRGF0YQgAAAAIAAhkdXJhdGlvbgAAAAAAAAAAAAAFd2lkdGgAP/AAAAAAAAAABmhlaWdodAA/8AAAAAAAAAANdmlkZW9kYXRhcmF0ZQBAaGoAAAAAAAAJZnJhbWVyYXRlAEBZAAAAAAAAAAx2aWRlb2NvZGVjaWQAQAAAAAAAAAAAB2VuY29kZXICAA1MYXZmNTcuNDEuMTAwAAhmaWxlc2l6ZQBAaoAAAAAAAAAACQAAAMM=",
+   "contentType": "video/flv;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.gif",
+   "aliases": [],
+   "body": "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7",
+   "contentType": "image/gif;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.html",
+   "aliases": [],
+   "body": "<!DOCTYPE html>",
+   "contentType": "text/html"
+  },
+  {
+   "name": "MIME_TYPE_STUB.ico",
+   "aliases": [],
+   "body": "AAABAAEAAQEAAAEAGAAwAAAAFgAAACgAAAABAAAAAgAAAAEAGAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP8AAAAAAA==",
+   "contentType": "image/vnd.microsoft.icon;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.jpg",
+   "aliases": [],
+   "body": "/9j/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/yQALCAABAAEBAREA/8wABgAQEAX/2gAIAQEAAD8A0s8g/9k=",
+   "contentType": "image/jpeg;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.js",
+   "aliases": [],
+   "body": "",
+   "contentType": "application/javascript"
+  },
+  {
+   "name": "MIME_TYPE_STUB.json",
+   "aliases": [],
+   "body": "0",
+   "contentType": "application/json"
+  },
+  {
+   "name": "MIME_TYPE_STUB.mp3",
+   "aliases": [],
+   "body": "/+MYxAAAAANIAAAAAExBTUUzLjk4LjIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+   "contentType": "audio/mpeg;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.mp4",
+   "aliases": [],
+   "body": "AAAAHGZ0eXBpc29tAAACAGlzb21pc28ybXA0MQAAAAhmcmVlAAAC721kYXQhEAUgpBv/wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA3pwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcCEQBSCkG//AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADengAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAcAAAAsJtb292AAAAbG12aGQAAAAAAAAAAAAAAAAAAAPoAAAALwABAAABAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAAB7HRyYWsAAABcdGtoZAAAAAMAAAAAAAAAAAAAAAIAAAAAAAAALwAAAAAAAAAAAAAAAQEAAAAAAQAAAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAEAAAAAAAAAAAAAAAAAAACRlZHRzAAAAHGVsc3QAAAAAAAAAAQAAAC8AAAAAAAEAAAAAAWRtZGlhAAAAIG1kaGQAAAAAAAAAAAAAAAAAAKxEAAAIAFXEAAAAAAAtaGRscgAAAAAAAAAAc291bgAAAAAAAAAAAAAAAFNvdW5kSGFuZGxlcgAAAAEPbWluZgAAABBzbWhkAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEAAAAMdXJsIAAAAAEAAADTc3RibAAAAGdzdHNkAAAAAAAAAAEAAABXbXA0YQAAAAAAAAABAAAAAAAAAAAAAgAQAAAAAKxEAAAAAAAzZXNkcwAAAAADgICAIgACAASAgIAUQBUAAAAAAfQAAAHz+QWAgIACEhAGgICAAQIAAAAYc3R0cwAAAAAAAAABAAAAAgAABAAAAAAcc3RzYwAAAAAAAAABAAAAAQAAAAIAAAABAAAAHHN0c3oAAAAAAAAAAAAAAAIAAAFzAAABdAAAABRzdGNvAAAAAAAAAAEAAAAsAAAAYnVkdGEAAABabWV0YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY1Ni40MC4xMDE=",
+   "contentType": "video/mp4;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.pdf",
+   "aliases": [],
+   "body": "JVBERi0xLgoxIDAgb2JqPDwvUGFnZXMgMiAwIFI+PmVuZG9iagoyIDAgb2JqPDwvS2lkc1szIDAgUl0vQ291bnQgMT4+ZW5kb2JqCjMgMCBvYmo8PC9QYXJlbnQgMiAwIFI+PmVuZG9iagp0cmFpbGVyIDw8L1Jvb3QgMSAwIFI+Pg==",
+   "contentType": "application/pdf;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.png",
+   "aliases": [],
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAACklEQVR4nGMAAQAABQABDQottAAAAABJRU5ErkJggg==",
+   "contentType": "image/png;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.svg",
+   "aliases": [],
+   "body": "https://raw.githubusercontent.com/mathiasbynens/small/master/svg.svg",
+   "contentType": "image/svg+xml"
+  },
+  {
+   "name": "MIME_TYPE_STUB.txt",
+   "aliases": [],
+   "body": "",
+   "contentType": "text/plain"
+  },
+  {
+   "name": "MIME_TYPE_STUB.wav",
+   "aliases": [],
+   "body": "UklGRiQAAABXQVZFZm10IBAAAAABAAEARKwAAIhYAQACABAAZGF0YQAAAAA=",
+   "contentType": "audio/wav;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.webm",
+   "aliases": [],
+   "body": "GkXfo0AgQoaBAUL3gQFC8oEEQvOBCEKCQAR3ZWJtQoeBAkKFgQIYU4BnQI0VSalmQCgq17FAAw9CQE2AQAZ3aGFtbXlXQUAGd2hhbW15RIlACECPQAAAAAAAFlSua0AxrkAu14EBY8WBAZyBACK1nEADdW5khkAFVl9WUDglhohAA1ZQOIOBAeBABrCBCLqBCB9DtnVAIueBAKNAHIEAAIAwAQCdASoIAAgAAUAmJaQAA3AA/vz0AAA=",
+   "contentType": "video/webm;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.webp",
+   "aliases": [],
+   "body": "UklGRhIAAABXRUJQVlA4TAYAAAAvQWxvAGs=",
+   "contentType": "image/webp;base64;base64"
+  },
+  {
+   "name": "MIME_TYPE_STUB.wmv",
+   "aliases": [],
+   "body": "MCaydY5mzxGm2QCqAGLObOUBAAAAAAAABQAAAAECodyrjEepzxGO5ADADCBTZWgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABcCAAAAAAAAAIA+1d6xnQEAAAAAAAAAAMAF2QEAAAAAAAAAAAAAAAAcDAAAAAAAAAIAAACADAAAgAwAAEANAwC1A79fLqnPEY7jAMAMIFNlLgAAAAAAAAAR0tOruqnPEY7mAMAMIFNlBgAAAAAAQKTQ0gfj0hGX8ACgyV6oUGQAAAAAAAAAAQAoAFcATQAvAEUAbgBjAG8AZABpAG4AZwBTAGUAdAB0AGkAbgBnAHMAAAAAABwATABhAHYAZgA1ADcALgA0ADEALgAxADAAMAAAAJEH3Le3qc8RjuYAwAwgU2WBAAAAAAAAAMDvGbxNW88RqP0AgF9cRCsAV/sgVVvPEaj9AIBfXEQrAAAAAAAAAAAzAAAAAAAAAAEAAAAAAAEAAAABAAAAAigAKAAAAAEAAAABAAAAAQAYAE1QNDMDAAAAAAAAAAAAAAAAAAAAAAAAAEBS0YYdMdARo6QAoMkDSPZMAAAAAAAAAEFS0YYdMdARo6QAoMkDSPYBAAAAAQAKAG0AcwBtAHAAZQBnADQAdgAzAAAAAAAEAE1QNDM2JrJ1jmbPEabZAKoAYs5sMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABAQ==",
+   "contentType": "video/wmv;base64;base64"
+  }
+ ]
+}

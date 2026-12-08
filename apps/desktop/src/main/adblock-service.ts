@@ -1,44 +1,78 @@
 import { utilityProcess } from 'electron';
-import { engineFactory, type FilterEngine } from '@browser/adblock-engine';
+import { engineFactory, type EngineRequest, type FilterEngine } from '@browser/adblock-engine';
 import {
-  CUSTOM_RULES_ID, FilterListManager, FilterStore, computeEngineKey, fullCatalog, hasCompiledEngines,
-  type CompileRequest, type FetchText, type FilterListDefinition,
+  CUSTOM_RULES_ID, ENGINE_KINDS, FilterListManager, FilterStore, LEGACY_RESOURCES_ID, SCRIPTLET_PIN, compileEngines, computeEngineKey, fullCatalog, hasCompiledEngines,
+  loadBaseline, loadScriptletLibrary, readBaselineEngine, runUpdateCycle, seedStoreFromBaseline,
+  type Baseline, type CompileRequest, type FetchText, type FilterListDefinition, type ScriptletLibrary,
 } from '@browser/filter-manager';
+import { CompactBlocklist } from '@browser/security-engine';
 import type { AdblockStatus, RuleError, Settings } from '@browser/shared';
-import { PATHS } from './paths.js';
 import type { WorkerJob, WorkerResult } from './filter-worker.js';
 
 export interface Engines {
   content: FilterEngine;
   tracker: FilterEngine;
+  /** Malware / phishing rules that need a full filter engine. */
   security: FilterEngine;
+  /** Plain host / URL rules of the malware and phishing lists. */
+  blocklist: CompactBlocklist;
+}
+
+export interface AdblockOptions {
+  /** Profile directory for lists, metadata and compiled engines. */
+  dir: string;
+  getSettings: () => Settings;
+  fetchText: FetchText;
+  onChange: () => void;
+  /** Compiles in-process instead of a utility process (tests). */
+  inlineCompile?: boolean;
+  workerPath: string;
+  scriptletLibraryPath: string;
+  /** Expected hash of the scriptlet library; defaults to the value pinned at build time. */
+  scriptletSha256?: string;
+  /** Filter snapshot shipped with the application, if any. */
+  baseline?: { manifestPath: string; dataDir: string } | null;
+  /** How long web requests are held when no engine is available yet (see whenReady). */
+  readyTimeoutMs?: number;
 }
 
 /**
- * Owns the compiled engines and the list life cycle:
- * startup load from cache → background update → compile in a utility process → hot swap.
+ * Owns the compiled engines and the list life cycle.
+ *
+ * Start-up order (first match wins), all synchronous and before any window exists:
+ *   1. engines cached in the profile that match the current configuration
+ *   2. engines of the shipped baseline
+ * If neither exists, `whenReady()` lets the request pipeline hold every web
+ * request until the first engines are compiled – there is no unprotected phase.
+ * Afterwards: background update → compile in a utility process → hot swap, with
+ * rollback when an update cannot be compiled.
  */
 export class AdblockService {
   engines: Engines | null = null;
   private readonly store: FilterStore;
   private readonly manager: FilterListManager;
+  private readonly getSettings: () => Settings;
+  private readonly onChange: () => void;
+  private library: ScriptletLibrary | null = null;
+  private baseline: Baseline | null = null;
+  private source: AdblockStatus['source'] = 'none';
+  private loadedKey: string | null = null;
   private updating = false;
   private rerunRequested = false;
   private lastError: string | null = null;
   private loadMs: number | null = null;
   private timer: NodeJS.Timeout | null = null;
   private customRuleErrors: RuleError[] = [];
+  private readyWaiters: (() => void)[] = [];
+  private readyTimer: NodeJS.Timeout | null = null;
+  private gaveUp = false;
 
-  constructor(
-    dir: string,
-    private readonly getSettings: () => Settings,
-    fetchText: FetchText,
-    private readonly onChange: () => void,
-    /** Compiles in-process instead of a utility process (tests). */
-    private readonly inlineCompile = false,
-  ) {
-    this.store = new FilterStore(dir);
-    this.manager = new FilterListManager(this.store, fetchText);
+  constructor(private readonly options: AdblockOptions) {
+    this.getSettings = options.getSettings;
+    this.onChange = options.onChange;
+    this.store = new FilterStore(options.dir);
+    this.manager = new FilterListManager(this.store, options.fetchText);
+    this.init();
   }
 
   private catalog(): FilterListDefinition[] {
@@ -54,22 +88,59 @@ export class AdblockService {
     return { lists: this.enabledDefs().map((d) => ({ id: d.id, category: d.category })), customRules: this.getSettings().adblock.customRules };
   }
 
-  /** Synchronous and fast: deserializes cached engines if they match the current configuration. */
-  loadFromCache(): boolean {
-    const key = computeEngineKey(this.store, this.compileRequest(), engineFactory);
-    if (!hasCompiledEngines(this.store, key)) return false;
-    return this.loadEngines();
+  private currentKey(): string {
+    return computeEngineKey(this.store, this.compileRequest(), engineFactory, this.library?.sha256 ?? null);
   }
 
-  private loadEngines(): boolean {
+  /** Synchronous part of the start-up; leaves `engines` set whenever that is possible without network or compilation. */
+  private init(): void {
     const started = performance.now();
+    // Versions before 0.2 stored a scriptlet library downloaded at runtime; it is no longer used.
+    if (this.store.hasList(LEGACY_RESOURCES_ID)) this.store.removeList(LEGACY_RESOURCES_ID);
     try {
-      const content = this.store.readEngine('content');
-      const tracker = this.store.readEngine('tracker');
-      const security = this.store.readEngine('security');
-      if (!content || !tracker || !security) return false;
-      this.engines = { content: engineFactory.deserialize(content), tracker: engineFactory.deserialize(tracker), security: engineFactory.deserialize(security) };
-      this.loadMs = Math.round(performance.now() - started);
+      this.library = loadScriptletLibrary(this.options.scriptletLibraryPath, this.options.scriptletSha256);
+    } catch (error) {
+      // Fail closed for scriptlets: without a verified library none is injected. Network and cosmetic filtering still work.
+      this.lastError = `scriptlets disabled: ${error instanceof Error ? error.message : String(error)}`;
+      console.error('[adblock]', this.lastError);
+    }
+    try {
+      if (this.options.baseline) this.baseline = loadBaseline(this.options.baseline.manifestPath, this.options.baseline.dataDir);
+    } catch (error) {
+      console.error('[adblock] baseline ignored:', error instanceof Error ? error.message : error);
+    }
+    if (!this.loadFromCache()) this.loadFromBaseline();
+    this.loadMs = Math.round(performance.now() - started);
+  }
+
+  /** Deserializes cached engines if they match the current configuration. */
+  private loadFromCache(): boolean {
+    const key = this.currentKey();
+    if (!hasCompiledEngines(this.store, key)) return false;
+    return this.loadEngines(key);
+  }
+
+  private setEngines(engines: Engines, source: AdblockStatus['source'], key: string | null): void {
+    this.engines = engines;
+    this.source = source;
+    this.loadedKey = key;
+    if (this.readyTimer) clearTimeout(this.readyTimer);
+    this.readyTimer = null;
+    const waiters = this.readyWaiters;
+    this.readyWaiters = [];
+    for (const resolve of waiters) resolve();
+  }
+
+  private loadEngines(key: string): boolean {
+    try {
+      const bytes = ENGINE_KINDS.map((kind) => this.store.readEngine(kind));
+      const [content, tracker, security, blocklist] = bytes;
+      if (!content || !tracker || !security || !blocklist) return false;
+      this.setEngines(
+        { content: engineFactory.deserialize(content), tracker: engineFactory.deserialize(tracker), security: engineFactory.deserialize(security), blocklist: CompactBlocklist.deserialize(blocklist) },
+        'cache',
+        key,
+      );
       return true;
     } catch (error) {
       // Typically an engine format change after an application update → recompile.
@@ -78,28 +149,94 @@ export class AdblockService {
     }
   }
 
-  /** Called once at startup and then periodically. */
+  private loadFromBaseline(): boolean {
+    const baseline = this.baseline;
+    if (!baseline || baseline.manifest.engine.version !== engineFactory.version) return false;
+    try {
+      this.setEngines(
+        {
+          content: engineFactory.deserialize(readBaselineEngine(baseline, 'content')),
+          tracker: engineFactory.deserialize(readBaselineEngine(baseline, 'tracker')),
+          security: engineFactory.deserialize(readBaselineEngine(baseline, 'security')),
+          blocklist: CompactBlocklist.deserialize(readBaselineEngine(baseline, 'blocklist')),
+        },
+        'baseline',
+        baseline.manifest.engine.meta.key,
+      );
+      return true;
+    } catch (error) {
+      this.lastError = `shipped filters unusable: ${error instanceof Error ? error.message : String(error)}`;
+      console.error('[adblock]', this.lastError);
+      return false;
+    }
+  }
+
+  /** True while web requests must wait: protection is switched on but no engine exists yet. */
+  mustWait(): boolean {
+    return this.engines === null && !this.gaveUp && this.getSettings().adblock.enabled;
+  }
+
+  /**
+   * Resolves as soon as engines are available. If that takes longer than the
+   * timeout (no baseline, list servers unreachable) it resolves anyway: the
+   * browser stays usable and reports "not protected" instead of hanging forever.
+   */
+  whenReady(): Promise<void> {
+    if (!this.mustWait()) return Promise.resolve();
+    return new Promise((resolve) => {
+      this.readyWaiters.push(resolve);
+      this.readyTimer ??= setTimeout(() => {
+        this.readyTimer = null;
+        this.gaveUp = true;
+        this.lastError ??= 'filter engine not available in time – browsing without protection';
+        const waiters = this.readyWaiters;
+        this.readyWaiters = [];
+        for (const done of waiters) done();
+        this.onChange();
+      }, this.options.readyTimeoutMs ?? 20_000);
+    });
+  }
+
+  /** Malware / phishing check; independent of site exceptions. */
+  isDangerous(request: EngineRequest): boolean {
+    const engines = this.engines;
+    if (!engines) return false;
+    return engines.blocklist.match(request.url) || engines.security.match(request).action === 'block';
+  }
+
+  /** Called once after start-up; continues in the background. */
   start(): void {
-    this.customRuleErrors = engineFactory.validateRules(this.getSettings().adblock.customRules);
-    const missing = this.enabledDefs().some((d) => !this.store.hasList(d.id));
-    if (!this.engines || missing) void this.refresh({ download: true, force: false });
-    else if (this.getSettings().adblock.autoUpdateLists) void this.refresh({ download: true, force: false });
+    this.customRuleErrors = this.validateRules(this.getSettings().adblock.customRules);
+    void this.bootstrap();
     this.timer = setInterval(() => {
       if (this.getSettings().adblock.autoUpdateLists) void this.refresh({ download: true, force: false });
     }, 60 * 60 * 1000);
     this.timer.unref();
   }
 
+  private async bootstrap(): Promise<void> {
+    if (this.baseline) {
+      try {
+        // First start: the shipped lists become the profile's lists, so later updates are incremental.
+        await seedStoreFromBaseline(this.store, this.baseline, { onlyMissing: true, request: this.compileRequest(), factory: engineFactory, scriptletsSha256: this.library?.sha256 ?? null });
+      } catch (error) {
+        this.lastError = `shipped filters unusable: ${error instanceof Error ? error.message : String(error)}`;
+      }
+    }
+    const missing = this.enabledDefs().some((d) => !this.store.hasList(d.id));
+    await this.refresh({ download: missing || this.getSettings().adblock.autoUpdateLists, force: false });
+  }
+
   stop(): void {
     if (this.timer) clearInterval(this.timer);
+    if (this.readyTimer) clearTimeout(this.readyTimer);
   }
 
   /** Settings that feed the engine changed (lists toggled, user rules edited). */
   onSettingsChanged(): void {
-    this.customRuleErrors = engineFactory.validateRules(this.getSettings().adblock.customRules);
-    const key = computeEngineKey(this.store, this.compileRequest(), engineFactory);
+    this.customRuleErrors = this.validateRules(this.getSettings().adblock.customRules);
     const missing = this.enabledDefs().some((d) => !this.store.hasList(d.id));
-    if (missing || this.store.readMeta().engine?.key !== key) void this.refresh({ download: missing, force: false });
+    if (missing || this.loadedKey !== this.currentKey()) void this.refresh({ download: missing, force: false });
     for (const id of Object.keys(this.store.readMeta().lists)) {
       if (id.startsWith('custom-') && !this.catalog().some((d) => d.id === id)) this.store.removeList(id);
     }
@@ -113,15 +250,26 @@ export class AdblockService {
     this.updating = true;
     this.onChange();
     try {
-      if (options.download) {
-        const settings = this.getSettings();
-        const result = await this.manager.updateAll(this.enabledDefs(), { force: options.force, maxAgeHours: settings.adblock.updateIntervalHours });
-        this.lastError = result.failed.length ? `update failed for: ${result.failed.join(', ')}` : null;
-      }
       const request = this.compileRequest();
-      const key = computeEngineKey(this.store, request, engineFactory);
-      if (!hasCompiledEngines(this.store, key)) await this.compile(request);
-      if (!this.engines || this.store.readMeta().engine?.key === key) this.loadEngines();
+      const result = await runUpdateCycle({
+        store: this.store,
+        manager: this.manager,
+        defs: this.enabledDefs(),
+        request,
+        factory: engineFactory,
+        scriptletsSha256: this.library?.sha256 ?? null,
+        compile: (r) => this.compile(r),
+        download: options.download,
+        force: options.force,
+        maxAgeHours: this.getSettings().adblock.updateIntervalHours,
+      });
+      this.lastError = result.error;
+      // Whatever the store now holds for the current configuration becomes active (after a rollback: the previous engines).
+      const key = this.currentKey();
+      if (hasCompiledEngines(this.store, key)) {
+        if (this.loadedKey !== key) this.loadEngines(key);
+        else this.source = 'cache';
+      }
     } catch (error) {
       this.lastError = error instanceof Error ? error.message : String(error);
     } finally {
@@ -135,13 +283,13 @@ export class AdblockService {
   }
 
   private compile(request: CompileRequest): Promise<void> {
-    if (this.inlineCompile) {
-      return import('@browser/filter-manager').then(({ compileEngines }) => {
-        compileEngines(this.store, request, engineFactory);
+    if (this.options.inlineCompile) {
+      return Promise.resolve().then(() => {
+        compileEngines(this.store, request, engineFactory, this.library);
       });
     }
     return new Promise((resolve, reject) => {
-      const child = utilityProcess.fork(PATHS.filterWorker, [], { serviceName: 'Filter Compiler' });
+      const child = utilityProcess.fork(this.options.workerPath, [], { serviceName: 'Filter Compiler' });
       let settled = false;
       const finish = (error?: Error) => {
         if (settled) return;
@@ -152,7 +300,13 @@ export class AdblockService {
       };
       child.on('message', (result: WorkerResult) => finish(result.ok ? undefined : new Error(result.error)));
       child.on('exit', (code) => finish(new Error(`filter compiler exited unexpectedly (${code})`)));
-      child.once('spawn', () => child.postMessage({ dir: this.store.dir, request } satisfies WorkerJob));
+      child.once('spawn', () =>
+        child.postMessage({
+          dir: this.store.dir,
+          request,
+          scriptlets: this.library ? { path: this.options.scriptletLibraryPath, sha256: this.library.sha256 } : null,
+        } satisfies WorkerJob),
+      );
     });
   }
 
@@ -166,8 +320,23 @@ export class AdblockService {
     return true;
   }
 
+  hasBaseline(): boolean {
+    return this.baseline !== null;
+  }
+
+  /**
+   * Puts every shipped list back to the version that came with the application
+   * (the replaced versions remain available for "restore previous"). Returns false without a baseline.
+   */
+  async resetToBaseline(): Promise<boolean> {
+    if (!this.baseline) return false;
+    await seedStoreFromBaseline(this.store, this.baseline, { onlyMissing: false, request: this.compileRequest(), factory: engineFactory, scriptletsSha256: this.library?.sha256 ?? null });
+    await this.refresh({ download: false, force: false });
+    return true;
+  }
+
   validateRules(text: string): RuleError[] {
-    return engineFactory.validateRules(text);
+    return engineFactory.validateRules(text, this.library?.text);
   }
 
   engineMemoryKb(): number {
@@ -177,6 +346,7 @@ export class AdblockService {
   status(): AdblockStatus {
     const meta = this.store.readMeta();
     const settings = this.getSettings();
+    const engineMeta = this.source === 'baseline' ? (this.baseline?.manifest.engine.meta ?? meta.engine) : meta.engine;
     return {
       ready: this.engines !== null,
       updating: this.updating,
@@ -184,12 +354,15 @@ export class AdblockService {
       lastError: this.lastError,
       engineName: engineFactory.name,
       engineVersion: engineFactory.version,
-      networkFilters: meta.engine?.networkFilters ?? 0,
-      cosmeticFilters: meta.engine?.cosmeticFilters ?? 0,
+      networkFilters: engineMeta?.networkFilters ?? 0,
+      cosmeticFilters: engineMeta?.cosmeticFilters ?? 0,
       lists: this.manager.status(this.catalog(), settings.adblock.enabledLists),
       customRuleErrors: this.customRuleErrors,
-      compileMs: meta.engine?.compileMs ?? null,
+      compileMs: engineMeta?.compileMs ?? null,
       loadMs: this.loadMs,
+      source: this.source,
+      baselineDate: this.baseline?.manifest.createdAt ?? null,
+      scriptlets: this.library ? { uboTag: SCRIPTLET_PIN.uboTag, sha256: this.library.sha256, count: SCRIPTLET_PIN.scriptlets } : null,
     };
   }
 }

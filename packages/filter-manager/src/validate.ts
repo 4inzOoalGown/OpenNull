@@ -1,5 +1,9 @@
 export const MAX_LIST_BYTES = 40 * 1024 * 1024;
-export const MAX_LINE_LENGTH = 20_000;
+/**
+ * Real lists contain rules with domain lists of more than 20,000 characters (AdGuard Base: 23,069 on 2026-12-08).
+ * The limit only has to stop binary garbage and absurd inputs.
+ */
+export const MAX_LINE_LENGTH = 200_000;
 
 export type ListValidation = { ok: true; version: string | null; lines: number } | { ok: false; reason: string };
 

@@ -1,6 +1,5 @@
 import type { FilterListStatus } from '@browser/shared';
 import type { FilterListDefinition } from './catalog.js';
-import { RESOURCES_ID, RESOURCES_URL } from './catalog.js';
 import { emptyListMeta, sha256, type FilterStore } from './store.js';
 import { MAX_LIST_BYTES, validateListText } from './validate.js';
 
@@ -57,7 +56,7 @@ export class FilterListManager {
   constructor(readonly store: FilterStore, private readonly fetchText: FetchText) {}
 
   /** Downloads one list. A failed or invalid download never touches the working copy. */
-  async updateList(def: Pick<FilterListDefinition, 'id' | 'url'>, isResources = false): Promise<UpdateOutcome> {
+  async updateList(def: Pick<FilterListDefinition, 'id' | 'url'>): Promise<UpdateOutcome> {
     const meta = this.store.readMeta();
     const entry = meta.lists[def.id] ?? emptyListMeta();
     const now = Date.now();
@@ -74,15 +73,10 @@ export class FilterListManager {
           entry.etag = result.etag;
           entry.error = null;
         } else {
-          if (isResources) {
-            const parsed = JSON.parse(result.text) as unknown;
-            if (typeof parsed !== 'object' || parsed === null) throw new Error('resources file is not a JSON object');
-          } else {
-            const validation = validateListText(result.text, entry.rules > 0 ? entry.rules : null);
-            if (!validation.ok) throw new Error(validation.reason);
-            entry.version = validation.version;
-            entry.rules = validation.lines;
-          }
+          const validation = validateListText(result.text, entry.rules > 0 ? entry.rules : null);
+          if (!validation.ok) throw new Error(validation.reason);
+          entry.version = validation.version;
+          entry.rules = validation.lines;
           this.store.writeList(def.id, result.text);
           entry.sha256 = hash;
           entry.bytes = Buffer.byteLength(result.text, 'utf8');
@@ -106,25 +100,25 @@ export class FilterListManager {
   }
 
   /**
-   * Updates all given lists plus the scriptlet resources. Lists checked more
-   * recently than `maxAgeHours` are skipped unless `force` is set.
+   * Updates all given lists. Lists checked more recently than `maxAgeHours` are
+   * skipped unless `force` is set. `updated` names the lists whose content changed.
    */
-  async updateAll(defs: readonly Pick<FilterListDefinition, 'id' | 'url'>[], options: { force: boolean; maxAgeHours: number }): Promise<{ changed: boolean; failed: string[] }> {
+  async updateAll(defs: readonly Pick<FilterListDefinition, 'id' | 'url'>[], options: { force: boolean; maxAgeHours: number }): Promise<{ updated: string[]; failed: string[] }> {
     const meta = this.store.readMeta();
     const cutoff = Date.now() - options.maxAgeHours * 3_600_000;
-    const due = [...defs.map((d) => ({ def: d, resources: false })), { def: { id: RESOURCES_ID, url: RESOURCES_URL }, resources: true }].filter(({ def }) => {
+    const due = defs.filter((def) => {
       const entry = meta.lists[def.id];
       return options.force || !this.store.hasList(def.id) || !entry?.lastChecked || entry.lastChecked < cutoff;
     });
-    let changed = false;
+    const updated: string[] = [];
     const failed: string[] = [];
-    // Sequential in small batches: polite to list servers and avoids meta.json write races.
-    for (const { def, resources } of due) {
-      const outcome = await this.updateList(def, resources);
-      if (outcome === 'updated') changed = true;
+    // Sequential: polite to list servers and avoids meta.json write races.
+    for (const def of due) {
+      const outcome = await this.updateList(def);
+      if (outcome === 'updated') updated.push(def.id);
       if (outcome === 'failed') failed.push(def.id);
     }
-    return { changed, failed };
+    return { updated, failed };
   }
 
   /** Imports list text from a local file chosen by the user. */
@@ -156,7 +150,7 @@ export class FilterListManager {
         id: def.id, name: def.name, category: def.category, url: def.url, license: def.license, homepage: def.homepage,
         enabled: enabledIds.includes(def.id), custom: def.custom === true, lastUpdated: entry.lastUpdated, lastChecked: entry.lastChecked,
         version: entry.version, bytes: entry.bytes, networkFilters: entry.networkFilters, cosmeticFilters: entry.cosmeticFilters,
-        unsupported: entry.unsupported, error: entry.error, hasPrevious: this.store.hasPrevious(def.id),
+        unsupported: entry.unsupported, rejected: entry.rejected, error: entry.error, hasPrevious: this.store.hasPrevious(def.id),
       };
     });
   }

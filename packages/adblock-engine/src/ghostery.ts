@@ -49,6 +49,35 @@ function tolerantArguments(script: string): string {
   return index === -1 ? script : script.slice(0, index) + TOLERANT_DECODE + script.slice(index + STRICT_DECODE.length);
 }
 
+/**
+ * Names (with and without ".js", including aliases) of scriptlets that may only be used by trusted lists.
+ * Anything called "trusted-…" is treated as such even when the library does not know it.
+ */
+function trustRequiringScriptlets(resources: string | undefined): Set<string> {
+  const names = new Set<string>();
+  if (!resources) return names;
+  try {
+    const parsed = JSON.parse(resources) as { scriptlets?: { name?: unknown; aliases?: unknown; requiresTrust?: unknown }[] };
+    for (const scriptlet of parsed.scriptlets ?? []) {
+      if (scriptlet.requiresTrust !== true || typeof scriptlet.name !== 'string') continue;
+      for (const name of [scriptlet.name, ...(Array.isArray(scriptlet.aliases) ? scriptlet.aliases : [])]) {
+        if (typeof name === 'string') names.add(name.replace(/\.js$/, ''));
+      }
+    }
+  } catch {
+    /* an unreadable library yields no scriptlets at all */
+  }
+  return names;
+}
+
+function needsTrust(filter: CosmeticFilter, trustNames: Set<string>): boolean {
+  if (!filter.isScriptInject()) return false;
+  const name = filter.parseScript()?.name.trim().replace(/\.js$/, '');
+  // A scriptlet rule that cannot be parsed is not worth the risk in an untrusted list.
+  if (!name) return true;
+  return name.startsWith('trusted-') || trustNames.has(name);
+}
+
 function toRequest(request: EngineRequest): Request {
   return Request.fromRawDetails({ url: request.url, type: request.type as RequestType, sourceUrl: request.sourceUrl });
 }
@@ -129,7 +158,7 @@ class GhosteryEngine implements FilterEngine {
 export const ghosteryFactory: EngineFactory = {
   name: 'Ghostery Adblocker',
   // Part of the cache key: change it whenever the engine configuration changes.
-  version: `2.x (format ${ENGINE_VERSION}, extended selectors)`,
+  version: `2.x (format ${ENGINE_VERSION}, extended selectors, trust levels)`,
 
   compile(input: CompileInput): CompileOutput {
     const config = { ...ENGINE_CONFIG, loadCosmeticFilters: !input.networkOnly, loadGenericCosmeticsFilters: !input.networkOnly };
@@ -137,11 +166,16 @@ export const ghosteryFactory: EngineFactory = {
     const cosmetic: CosmeticFilter[] = [];
     const preprocessors = [];
     const perList: CompileOutput['perList'] = {};
+    const trustNames = trustRequiringScriptlets(input.resources);
     for (const list of input.lists) {
       const parsed = parseFilters(list.text, config);
-      perList[list.id] = { networkFilters: parsed.networkFilters.length, cosmeticFilters: parsed.cosmeticFilters.length, unsupported: parsed.notSupportedFilters.length };
+      const accepted = list.trusted === false ? parsed.cosmeticFilters.filter((f) => !needsTrust(f, trustNames)) : parsed.cosmeticFilters;
+      perList[list.id] = {
+        networkFilters: parsed.networkFilters.length, cosmeticFilters: accepted.length, unsupported: parsed.notSupportedFilters.length,
+        rejected: parsed.cosmeticFilters.length - accepted.length,
+      };
       for (const f of parsed.networkFilters) network.push(f);
-      for (const f of parsed.cosmeticFilters) cosmetic.push(f);
+      for (const f of accepted) cosmetic.push(f);
       for (const p of parsed.preprocessors) preprocessors.push(p);
     }
     const engine = new FiltersEngine({ networkFilters: network, cosmeticFilters: cosmetic, preprocessors, config });
@@ -154,8 +188,9 @@ export const ghosteryFactory: EngineFactory = {
     return new GhosteryEngine(FiltersEngine.deserialize(bytes));
   },
 
-  validateRules(text: string): RuleError[] {
+  validateRules(text: string, resources?: string): RuleError[] {
     const errors: RuleError[] = [];
+    const trustNames = trustRequiringScriptlets(resources);
     const lines = text.split(/\r?\n/);
     for (let i = 0; i < lines.length && errors.length < 200; i++) {
       const line = lines[i]!.trim();
@@ -172,6 +207,9 @@ export const ghosteryFactory: EngineFactory = {
       const parsed = parseFilters(line, ENGINE_CONFIG);
       if (parsed.networkFilters.length + parsed.cosmeticFilters.length === 0) {
         errors.push({ line: i + 1, text: line.slice(0, 200), reason: 'unsupported-option' });
+      } else if (parsed.cosmeticFilters.some((f) => needsTrust(f, trustNames))) {
+        // Own rules are not a trusted source: these scriptlets would be dropped at compile time.
+        errors.push({ line: i + 1, text: line.slice(0, 200), reason: 'requires-trust' });
       }
     }
     return errors;

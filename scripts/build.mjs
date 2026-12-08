@@ -5,7 +5,7 @@
 //   dist/e2e       – end-to-end test runner (only with --e2e)
 import { build as esbuild } from 'esbuild';
 import { build as viteBuild } from 'vite';
-import { rmSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -41,6 +41,14 @@ await Promise.all([
     ? esbuild({ ...common, entryPoints: { runner: join(root, 'tests/e2e/runner.ts'), live: join(root, 'tests/e2e/live.ts'), bench: join(root, 'tests/performance/bench.ts') }, outdir: join(dist, 'e2e') })
     : Promise.resolve(),
 ]);
+
+// Assets that belong inside the application archive: the scriptlet library and, if a
+// baseline was built (npm run baseline), its manifest. The baseline's data files stay outside.
+mkdirSync(join(dist, 'assets'), { recursive: true });
+copyFileSync(join(app, 'assets', 'scriptlets', 'resources.json'), join(dist, 'assets', 'scriptlets.json'));
+const baselineManifest = join(app, 'baseline', 'manifest.json');
+if (existsSync(baselineManifest)) copyFileSync(baselineManifest, join(dist, 'assets', 'baseline-manifest.json'));
+else if (production) throw new Error('production build without filter baseline – run "npm run baseline" first');
 
 await viteBuild({ configFile: join(app, 'vite.config.mts'), mode: production ? 'production' : 'development', logLevel: 'warn' });
 

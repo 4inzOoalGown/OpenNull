@@ -8,6 +8,7 @@ import { AdblockService } from './adblock-service.js';
 import { installContentIpc } from './content-ipc.js';
 import { DownloadService } from './downloads.js';
 import { installApiIpc } from './ipc.js';
+import { PATHS } from './paths.js';
 import { PermissionService } from './permissions.js';
 import { registerInternalScheme } from './protocol.js';
 import { RequestPipeline } from './request-pipeline.js';
@@ -26,6 +27,12 @@ export interface StartOptions {
   noInitialWindows?: boolean;
   /** Initial settings applied before anything starts (tests). */
   initialSettings?: (defaults: Settings) => Settings;
+  /** Replaces the shipped scriptlet library (tests). */
+  scriptletLibrary?: { path: string; sha256: string };
+  /** Replaces the shipped filter baseline; null starts without one (tests). */
+  baseline?: { manifestPath: string; dataDir: string } | null;
+  /** How long web requests wait for the first filter engine (tests). */
+  readyTimeoutMs?: number;
 }
 
 function urlsFromArgv(argv: string[]): string[] {
@@ -92,18 +99,22 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
 
   const systemSession = services.sessions.system;
   const fetchText = options.filterFetch ?? createTextFetcher((url, init) => net.fetch(url, { ...init, session: systemSession } as RequestInit) as never);
-  services.adblock = new AdblockService(
-    join(userDataDir, 'filters'),
-    () => services.settings.get(),
+  // Loads engines synchronously (profile cache, else the shipped baseline) – protection exists before any window does.
+  services.adblock = new AdblockService({
+    dir: join(userDataDir, 'filters'),
+    getSettings: () => services.settings.get(),
     fetchText,
-    () => {
+    onChange: () => {
       services.windows.broadcast('adblock-status', services.adblock.status());
       services.windows.pushAllStates();
     },
-    options.inlineCompile === true,
-  );
-  // Fast path: serialized engines from the previous run, no list parsing.
-  services.adblock.loadFromCache();
+    inlineCompile: options.inlineCompile === true,
+    workerPath: PATHS.filterWorker,
+    scriptletLibraryPath: options.scriptletLibrary?.path ?? PATHS.scriptletLibrary,
+    scriptletSha256: options.scriptletLibrary?.sha256,
+    baseline: options.baseline === undefined ? { manifestPath: PATHS.baselineManifest, dataDir: PATHS.baselineData } : options.baseline,
+    readyTimeoutMs: options.readyTimeoutMs,
+  });
 
   installApiIpc(services);
   installContentIpc(services);

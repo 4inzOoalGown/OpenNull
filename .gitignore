@@ -9,3 +9,6 @@ coverage/
 Thumbs.db
 .e2e-live/
 release/
+
+# filter baseline (downloaded third-party lists, rebuilt for every release)
+apps/desktop/baseline/

@@ -155,6 +155,8 @@ export interface FilterListStatus {
   networkFilters: number;
   cosmeticFilters: number;
   unsupported: number;
+  /** Rules dropped because the list is not a trusted source for them. */
+  rejected: number;
   error: string | null;
   hasPrevious: boolean;
 }
@@ -172,6 +174,12 @@ export interface AdblockStatus {
   customRuleErrors: RuleError[];
   compileMs: number | null;
   loadMs: number | null;
+  /** Where the active engine came from: this profile's cache, the snapshot shipped with the application, or nowhere yet. */
+  source: 'cache' | 'baseline' | 'none';
+  /** Date of the shipped filter snapshot, if the installation has one. */
+  baselineDate: number | null;
+  /** Scriptlet library in use (null when its integrity check failed and scriptlets are disabled). */
+  scriptlets: { uboTag: string; sha256: string; count: number } | null;
 }
 
 export interface RuleError {

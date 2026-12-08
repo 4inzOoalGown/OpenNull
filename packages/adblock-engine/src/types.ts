@@ -57,8 +57,12 @@ export interface FilterEngine {
 }
 
 export interface CompileInput {
-  /** Filter list texts, already validated. */
-  lists: { id: string; text: string }[];
+  /**
+   * Filter list texts, already validated. Lists that are not `trusted` (added by the
+   * user, or the user's own rules) may not use scriptlets that require trust – those
+   * can run page-modifying code with rule-supplied content.
+   */
+  lists: { id: string; text: string; trusted?: boolean }[];
   /** uBlock-Origin-compatible resources (scriptlets + redirect resources) as JSON text. */
   resources?: string;
   /** Skip cosmetic filters entirely (used for classifier / security engines). */
@@ -68,7 +72,8 @@ export interface CompileInput {
 export interface CompileOutput {
   engine: FilterEngine;
   counts: EngineCounts;
-  perList: Record<string, EngineCounts & { unsupported: number }>;
+  /** `rejected`: rules dropped because the list is not allowed to use them. */
+  perList: Record<string, EngineCounts & { unsupported: number; rejected: number }>;
 }
 
 export interface EngineFactory {
@@ -77,6 +82,6 @@ export interface EngineFactory {
   compile(input: CompileInput): CompileOutput;
   /** Throws when the bytes were produced by an incompatible engine version. */
   deserialize(bytes: Uint8Array): FilterEngine;
-  /** Checks user-written rules line by line. */
-  validateRules(text: string): RuleError[];
+  /** Checks user-written rules line by line. `resources` is the scriptlet library (to recognise scriptlets that need trust). */
+  validateRules(text: string, resources?: string): RuleError[];
 }

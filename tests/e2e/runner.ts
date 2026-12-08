@@ -5,13 +5,14 @@
  *
  *   npm run test:e2e
  */
-import { app, net, WebContentsView } from 'electron';
+import { app, WebContentsView } from 'electron';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { FILTER_CATALOG, RESOURCES_URL, createTextFetcher, type FetchText } from '@browser/filter-manager';
+import { FILTER_CATALOG, type FetchText } from '@browser/filter-manager';
 import { BRANDING, internalUrl, type InternalPage, type Settings } from '@browser/shared';
 import { prepareApp, startBrowser } from '../../apps/desktop/src/main/bootstrap.js';
+import { AdblockService } from '../../apps/desktop/src/main/adblock-service.js';
 import type { BrowserWindowController } from '../../apps/desktop/src/main/browser-window.js';
 import { PATHS } from '../../apps/desktop/src/main/paths.js';
 import type { Services } from '../../apps/desktop/src/main/services.js';
@@ -55,7 +56,6 @@ function equal<T>(actual: T, expected: T, message: string): void {
 let services: Services;
 let fixtures: Fixtures;
 let listMode: 'ok' | 'broken' = 'ok';
-let resourcesAvailable = false;
 
 const listUrl = (id: string) => FILTER_CATALOG.find((l) => l.id === id)!.url;
 
@@ -165,9 +165,18 @@ async function runTests(): Promise<void> {
   });
 
   await test('filters: cached engines load without re-parsing lists', async () => {
-    const before = services.adblock.status().compileMs;
-    assert(services.adblock.loadFromCache(), 'loadFromCache returns true');
-    equal(services.adblock.status().compileMs, before, 'no recompilation happened');
+    // What a restart does: a second service on the same profile, with no network and no compiler available.
+    const offline: FetchText = async () => {
+      throw new Error('offline');
+    };
+    const second = new AdblockService({
+      dir: join(profileDir, 'filters'), getSettings: () => services.settings.get(), fetchText: offline, onChange: () => undefined,
+      workerPath: join(profileDir, 'no-such-worker.cjs'), scriptletLibraryPath: PATHS.scriptletLibrary, baseline: null,
+    });
+    assert(second.engines !== null, 'engines available synchronously from the cache');
+    equal(second.status().source, 'cache', 'engine source');
+    equal(second.status().compileMs, services.adblock.status().compileMs, 'no recompilation happened');
+    assert(!second.mustWait(), 'no request would have to wait');
   });
 
   await test('page rendering: external page is displayed', async () => {
@@ -272,7 +281,6 @@ async function runTests(): Promise<void> {
   });
 
   await test('ad blocking: scriptlet runs before the first page script; redirect resource replaces script', async () => {
-    if (!resourcesAvailable) throw new Skip('scriptlet resources could not be downloaded (offline)');
     const tab = win().activeTab!;
     equal(await js<unknown>(tab, 'window.adsEnabledSeen'), false, 'set-constant applied before inline head script');
     equal(await js<unknown>(tab, 'window.secondConstant'), 7, 'second scriptlet of the same kind works');
@@ -324,7 +332,10 @@ async function runTests(): Promise<void> {
     equal(tab.counts.popups, 1, 'popup counter');
 
     await click(tab, 60, 40); // button "one"
-    await waitFor(() => window.tabs.length === base + 1, 'user-initiated popup opens as tab');
+    await waitFor(() => window.tabs.length === base + 1, 'user-initiated popup opens as tab').catch(async (error: Error) => {
+      const page = await js<unknown>(tab, `({ focus: document.hasFocus(), visibility: document.visibilityState, clicks: window.__clicks ?? null, at: document.elementFromPoint(60, 40)?.id ?? null })`).catch(() => null);
+      throw new Error(`${error.message}; blocked=${JSON.stringify(tab.blockedPopups.map((p) => p.reason))} page=${JSON.stringify(page)} windowFocused=${window.win.isFocused()} visible=${window.win.isVisible()}`);
+    });
     window.activateTab(tab);
     await sleep(1700); // let the gesture window expire
 
@@ -781,27 +792,24 @@ async function main(): Promise<void> {
   mkdirSync(downloadDir, { recursive: true });
   fixtures = await startFixtures(profileDir);
 
-  const realFetch: { current: FetchText | null } = { current: null };
-  const filterFetch: FetchText = async (url, options) => {
+  const filterFetch: FetchText = async (url) => {
     const map: Record<string, keyof Fixtures['lists']> = { [listUrl('easylist')]: 'ads', [listUrl('easyprivacy')]: 'privacy', [listUrl('phishing')]: 'security' };
     const key = map[url];
     if (key) {
       if (listMode === 'broken') return { notModified: false, text: '<!DOCTYPE html><html><body>captive portal login</body></html>', etag: null };
       return { notModified: false, text: fixtures.lists[key], etag: null };
     }
-    if (url === RESOURCES_URL) {
-      // The scriptlet library is the only thing fetched from the network in this test run.
-      realFetch.current ??= createTextFetcher((u, init) => net.fetch(u, init as RequestInit) as never, 20_000);
-      const result = await realFetch.current(url, options);
-      resourcesAvailable = true;
-      return result;
-    }
     throw new Error(`unexpected list url in test: ${url}`);
   };
 
+  // Test harness only: Windows reports a window that is covered by other windows as hidden, and a
+  // hidden page receives no input. The tests must not depend on what else is open on the desktop.
+  app.commandLine.appendSwitch('disable-features', 'CalculateNativeWinOcclusion');
   prepareApp({ userDataDir: profileDir });
   services = await startBrowser({
     filterFetch,
+    // This run uses its own tiny lists; the shipped baseline is covered by tests/e2e/firststart.ts.
+    baseline: null,
     initialSettings: (defaults) => ({
       ...defaults,
       general: { ...defaults.general, restoreSession: false },
