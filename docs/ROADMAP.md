@@ -64,6 +64,10 @@ Stand nach Version 0.1.0. Reihenfolge innerhalb der Abschnitte nach Priorität.
 
 ## Bekannte Fehler und Schwächen
 
+- **Mehr Speicher als Edge.** Pro zusätzlichem Tab 84 MB gegen 63 MB (20 Wikipedia-Tabs: 1952 MB gegen 1538 MB).
+  Zu prüfen: Anteil des Content-Skripts und des generischen Stylesheets pro Tab, gemeinsame Prozesse für Tabs derselben Webseite.
+- **Langsamerer Start als Edge** (478 ms gegen 281 ms bis zum Fenster). Zu prüfen: Sicherheits-Engine verzögert laden.
+
 - **Verworfene Videobilder.** In der CPU-Messung meldete der Player 588 von 1934 Bildern als verworfen (720p).
   Ursache nicht untersucht (verdecktes Fenster während der Messung, Bildwiederholrate, Hardware-Dekodierung?).
   Vor einer Veröffentlichung mit sichtbarem Fenster und im Vergleich zu Edge nachmessen.

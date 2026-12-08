@@ -29,6 +29,8 @@ Name, Logo und Design sind vorläufig. Der Produktname steht an genau einer Stel
 - **YouTube verzögert den Videostart.** Mit Schutz wird keine Werbung gezeigt, aber YouTube lässt das Video erst nach einer
   Wartezeit starten (gemessen 4,6 bis 12,8 Sekunden). Das ist eine serverseitige Gegenmassnahme, die auch die aktuellen
   uBlock-Regeln in dieser Messung nicht aufgehoben haben. Mid-Roll- und Post-Roll-Werbung wurde nicht gemessen.
+- **Mehr Speicher und langsamerer Start als Microsoft Edge.** Gemessen: 478 ms gegen 281 ms bis zum Fenster,
+  1952 MB gegen 1538 MB mit 20 Tabs. In der Messung war auch kein schnellerer Seitenaufbau durch die Werbeblockierung nachweisbar.
 - **Keine signierten Pakete, keine automatischen Updates.** Windows SmartScreen warnt beim Start des Installers.
   Chromium-Sicherheitskorrekturen kommen nur über eine neue, von Hand installierte Version.
 - **Kein Widevine-DRM.** Netflix, Disney+, Spotify-Webplayer und ähnliche Dienste spielen keine geschützten Inhalte ab.

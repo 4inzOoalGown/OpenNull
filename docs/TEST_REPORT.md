@@ -163,6 +163,91 @@ geprüft, nicht an einem echten Video.
 ## 5. Leistung
 
 <!-- BENCH -->
+### 5.1 Filterengine (`npm run bench`)
+
+Echte Listen der Stufe «Standard», gemessen in Node.js v26.14.0 ausserhalb des Browsers.
+
+| Messgrösse | Wert |
+| --- | --- |
+| Netzwerkregeln / kosmetische Regeln | 323'802 / 46'591 |
+| Alle Listen parsen und drei Engines serialisieren (im Hilfsprozess) | 1'125 ms |
+| Serialisierte Engines laden (Werbung / Tracker-Klassifizierung / Sicherheit) | 9.7 / 2.7 / 23.3 ms (Median aus 5) |
+| Grösse auf der Festplatte | 7.8 / 2.2 / 20.2 MB |
+| Prüfung einer Anfrage (Werbe-Engine) | 10.01 µs, entspricht 99'873 Anfragen pro Sekunde |
+| Prüfung einer Anfrage (Sicherheits-Engine) | 2.92 µs |
+| Kosmetische Regeln für eine Seite nachschlagen | 14.4 µs |
+
+Die Stichprobe umfasst 30 typische Adressen (300'000 Durchläufe); 53 % davon werden blockiert.
+Im laufenden Browser zeigt der Taskmanager den tatsächlichen Mittelwert pro Anfrage an.
+
+### 5.2 Vergleich mit Microsoft Edge (`scripts/bench-compare.ps1`)
+
+OpenNull 0.1.0.0 (gepackte Version) gegen Microsoft Edge 151.0.4129.78. Beide mit frischem, temporärem Profil, ohne Erweiterungen,
+auf demselben Rechner nacheinander gemessen.
+
+| Messgrösse | OpenNull | Edge |
+| --- | --- | --- |
+| Start bis Hauptfenster, Median aus 5 Warmstarts | 478 ms | 281 ms |
+| Einzelwerte | 483, 496, 478, 446, 439 | 299, 281, 274, 292, 251 |
+| Privater Speicher mit 1 Tab (Prozesse) | 353 MB (5) | 341 MB (8) |
+| Privater Speicher mit 5 Tabs (Prozesse) | 598 MB (9) | 556 MB (12) |
+| Privater Speicher mit 10 Tabs (Prozesse) | 1'083 MB (14) | 955 MB (17) |
+| Privater Speicher mit 20 Tabs (Prozesse) | 1'952 MB (24) | 1'538 MB (27) |
+
+Methode: Startzeit = Zeit vom Erzeugen des Prozesses bis das Hauptfenster existiert. Speicher = Summe der privaten Bytes aller
+Prozesse der Instanz, 30 Sekunden nach dem Start mit N identischen Wikipedia-Artikeln.
+
+**Einordnung.** Edge startet schneller (281 gegen 478 ms). OpenNull lädt beim Start drei Filter-Engines in den Hauptprozess (zusammen rund 30 MB auf der Festplatte).
+Zuwachs pro zusätzlichem Tab zwischen 1 und 20 Tabs: OpenNull 84 MB, Edge 63 MB.
+Wikipedia enthält keine Werbung; der Vergleich misst also die Browser selbst, nicht die Ersparnis durch Werbeblockierung.
+Edge lief dabei mit seinen Standardfunktionen (Seitenleiste, Dienste), OpenNull mit Schutzstufe «Standard».
+Jede Konfiguration wurde einmal gemessen; Streuung zwischen Läufen ist nicht erfasst.
+
+### 5.3 Ladezeiten mit und ohne Schutz (`npm run bench:browser`)
+
+Navigation-Timing `loadEventEnd`, Cache vor jedem Laden geleert, je 3 Ladevorgänge pro Modus in wechselnder Reihenfolge, Median.
+Profil ohne Cookies, die Seiten zeigen also ihren Einwilligungsdialog.
+
+| Seite | mit Schutz | ohne Schutz | übertragen mit / ohne | blockierte Anfragen |
+| --- | --- | --- | --- | --- |
+| de.wikipedia.org | 246 ms | 225 ms | 349 / 349 KB | 1 |
+| spiegel.de | 380 ms | 336 ms | 386 / 386 KB | 4 |
+| chip.de | 353 ms | 353 ms | 464 / 464 KB | 4 |
+| theguardian.com | 591 ms | 403 ms | 497 / 497 KB | 12 |
+| 20min.ch | 749 ms | 821 ms | 2'335 / 2'406 KB | 7 |
+
+Die Werte schwanken mit dem Netz; bei drei Ladevorgängen sind Unterschiede von wenigen hundert Millisekunden nicht belastbar.
+**In dieser Messung ist kein Geschwindigkeitsgewinn durch die Werbeblockierung nachweisbar.** Ohne erteilte Einwilligung laden die Seiten kaum Werbung nach, die blockiert werden könnte.
+Ein Ladezeit-Vergleich mit Edge wurde nicht durchgeführt.
+
+### 5.4 CPU-Auslastung bei Videowiedergabe
+
+YouTube-Video in 1280x720, 30 Sekunden Wiedergabe, Summe aller Browser-Prozesse (100 % = ein logischer Prozessor, 8 vorhanden):
+Mittel **15.3 %**, Maximum 20.5 %, verworfene Bilder 588 von 1934, Speicher 1'520 MB.
+
+Der hohe Anteil verworfener Bilder ist nicht untersucht (möglicherweise war das Fenster während der Messung verdeckt); siehe Roadmap.
+Ein Vergleich mit Edge unter identischen Bedingungen wurde hier nicht durchgeführt (dort läuft vor dem Video Werbung).
+
+### 5.5 Stabilität bei wiederholter Nutzung
+
+300 Zyklen «Tab öffnen, lokale Seite laden, Tab schliessen» in 40 Sekunden; Speicher jeweils nach 3 Sekunden Pause gelesen.
+
+| Zyklus | Hauptprozess (RSS) | alle Prozesse (Working Set) | Prozesse |
+| --- | --- | --- | --- |
+| 0 | 231 MB | 1'344 MB | 8 |
+| 100 | 183 MB | 1'357 MB | 8 |
+| 200 | 177 MB | 1'226 MB | 8 |
+| 300 | 183 MB | 1'251 MB | 8 |
+
+Ladefehler: 0. Offene Tabs vorher/nachher: 2/2. Zuwachs im Hauptprozess: -48 MB,
+insgesamt: -93 MB. Das ist ein Kurztest über rund eine Minute; ein Dauertest über Stunden mit echten Webseiten steht aus.
+
+### 5.6 Nicht gemessen
+
+- Ladezeiten und CPU-Auslastung im Vergleich mit einem anderen Browser.
+- Stabilität bei mehrstündiger Nutzung.
+- Verhalten auf langsamer Hardware (der Messrechner ist überdurchschnittlich schnell).
+<!-- /BENCH -->
 
 ## 6. Paketierung
 
@@ -171,8 +256,8 @@ geprüft, nicht an einem echten Video.
 | Frischer `git clone` in kurzem Pfad, `npm ci` | 6 s, 348 Pakete |
 | Typprüfung und 98 Tests im Klon | bestanden |
 | Produktions-Build | 0,4 s |
-| `OpenNull-0.1.0-x64-setup.exe` | 116,2 MB, SHA-256 `0048b04a5ce170fc22239fc3d609e5333047d59267587f9d5613e2b9291d0db6` |
-| `OpenNull-0.1.0-x64-portable.exe` | 105,7 MB, SHA-256 `0c0aede6d4fb3152c0e7c5cc0e5c7c974389b9d83fbc7173b79a72e3510f1b71` |
+| `OpenNull-0.1.0-x64-setup.exe` | 116,2 MB, SHA-256 `e9a4af1f8fb1ad1c6eda500c45ec274d956117a11434e7b24d8d0fbb12199df0` |
+| `OpenNull-0.1.0-x64-portable.exe` | 105,7 MB, SHA-256 `dd51104096fe11772a85c62d9d8a59f5011dc24e0c127ff5627468420f2b449c` |
 | Electron Fuses | angewendet |
 | Signierung | **keine** |
 | Gepacktes Programm starten | Fenster «Neuer Tab – OpenNull», Datenbank angelegt, 12 Listen geladen, 3 Engines kompiliert, sauberes Beenden |
@@ -180,8 +265,12 @@ geprüft, nicht an einem echten Video.
 | Installiertes Programm starten | läuft |
 | Stille Deinstallation | Exit-Code 0, Programm, Verknüpfungen und Registry-Eintrag entfernt |
 
-Die portable `.exe` selbst wurde nicht gestartet; geprüft wurde der identische entpackte Programmordner.
-Der Start über den Installer-Assistenten (mit Oberfläche) wurde nicht durchgeklickt.
+| Portable Version starten | läuft; Profil `OpenNull-Data` entsteht neben der Datei |
+| Echtes Fenster (`tests/e2e/window-check.ps1`) | native Fensterknöpfe vorhanden; Verschieben per Maus an der Tab-Leiste funktioniert (88 × 66 Pixel bewegt) |
+
+Der Installer-Assistent mit Oberfläche wurde nicht durchgeklickt (nur die stille Installation). Die Pakete stammen aus
+Commit `fb1ee3f`; die Start- und Speichermessung in Abschnitt 5.2 lief mit dem Paket aus dem vorherigen Commit, das
+sich nur in einer Anzeige der Neuer-Tab-Seite unterscheidet.
 
 ## 7. Abgleich mit den Abschlusskriterien
 

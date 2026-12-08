@@ -106,6 +106,7 @@ if browser.get('pageLoad'):
     lines += [
         '',
         'Die Werte schwanken mit dem Netz; bei drei Ladevorgängen sind Unterschiede von wenigen hundert Millisekunden nicht belastbar.',
+        '**In dieser Messung ist kein Geschwindigkeitsgewinn durch die Werbeblockierung nachweisbar.** Ohne erteilte Einwilligung laden die Seiten kaum Werbung nach, die blockiert werden könnte.',
         'Ein Ladezeit-Vergleich mit Edge wurde nicht durchgeführt.',
         '',
     ]
@@ -120,6 +121,7 @@ if browser.get('video'):
             f"YouTube-Video in {video['resolution']}, 30 Sekunden Wiedergabe, Summe aller Browser-Prozesse (100 % = ein logischer Prozessor, {video['logicalCores']} vorhanden):",
             f"Mittel **{video['cpuPercentMean']} %**, Maximum {video['cpuPercentMax']} %, verworfene Bilder {video['droppedFrames']} von {video['totalFrames']}, Speicher {fmt(video['memoryMb'])} MB.",
             '',
+            'Der hohe Anteil verworfener Bilder ist nicht untersucht (möglicherweise war das Fenster während der Messung verdeckt); siehe Roadmap.',
             'Ein Vergleich mit Edge unter identischen Bedingungen wurde hier nicht durchgeführt (dort läuft vor dem Video Werbung).',
             '',
         ]
