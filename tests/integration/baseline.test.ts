@@ -85,6 +85,27 @@ describe('scriptlet library', () => {
   });
 });
 
+describe('redundant scriptlets', () => {
+  const library = loadScriptletLibrary(LIBRARY_PATH);
+
+  it('injects a scriptlet that several lists contain with the same arguments only once (PERF-001)', () => {
+    const { engine } = engineFactory.compile({
+      lists: [
+        { id: 'module', text: ['news.example##+js(set-constant, adsEnabled, false)', 'news.example##+js(json-prune, adPlacements)'].join('\n'), trusted: true },
+        { id: 'list-a', text: ['example##+js(set-constant, adsEnabled, false)', 'news.example##+js(json-prune, adPlacements)'].join('\n'), trusted: true },
+        { id: 'list-b', text: ['news.example,other.example##+js(set-constant, adsEnabled, false)', 'news.example##+js(set-constant, adsEnabled, true)'].join('\n'), trusted: true },
+      ],
+      resources: library.text,
+    });
+    const { scripts } = engine.getInitialCosmetics(PAGE, { styles: false, scriptlets: true });
+    // Three distinct scriptlet calls; different arguments stay separate.
+    expect(scripts).toHaveLength(3);
+    expect(new Set(scripts).size).toBe(3);
+    expect(scripts.filter((s) => s.includes('`adsEnabled`') && s.includes('`false`'))).toHaveLength(1);
+    expect(scripts.filter((s) => s.includes('`adsEnabled`') && s.includes('`true`'))).toHaveLength(1);
+  });
+});
+
 describe('trust levels for scriptlets', () => {
   const library = loadScriptletLibrary(LIBRARY_PATH);
   const RULES = [
@@ -100,7 +121,9 @@ describe('trust levels for scriptlets', () => {
   it('keeps privileged scriptlets of built-in lists', () => {
     const { engine, perList } = engineFactory.compile({ lists: [{ id: 'builtin', text: RULES, trusted: true }], resources: library.text });
     expect(perList.builtin!.rejected).toBe(0);
-    expect(engine.getInitialCosmetics(PAGE, { styles: false, scriptlets: true }).scripts).toHaveLength(5);
+    // Five scriptlet rules, but "trusted-rpnt" is an alias of "trusted-replace-node-text" with the same
+    // arguments – the identical script is injected once (PERF-001).
+    expect(engine.getInitialCosmetics(PAGE, { styles: false, scriptlets: true }).scripts).toHaveLength(4);
   });
 
   it('drops them from lists the user added and from the user\'s own rules, keeps the rest', () => {

@@ -278,7 +278,10 @@ class GhosteryEngine implements FilterEngine {
     return {
       active: result.active,
       styles: options.styles ? result.styles : '',
-      scripts: options.scriptlets ? result.scripts.filter(hasWellFormedArguments).map(tolerantArguments) : [],
+      // The same scriptlet with the same arguments often comes from several lists (and from the built-in
+      // YouTube module); the engine returns one script per rule. Running an identical script twice only
+      // adds a second wrapper around the same function, so each distinct script is injected once.
+      scripts: options.scriptlets ? [...new Set(result.scripts.filter(hasWellFormedArguments).map(tolerantArguments))] : [],
       extended: options.styles ? result.extended : [],
     };
   }

@@ -11,6 +11,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { browserCatalog, consentDialogOpen, keepDisplayAwake, launch, machineInfo, median, rejectConsent, settleConsent, sleep, waitFor } from './lib.mjs';
+import { SAMPLER, classifyNetwork, openVideo, pageAds, player, read } from './yt-common.mjs';
 
 const arg = (name, fallback) => {
   const index = process.argv.indexOf(name);
@@ -32,109 +33,6 @@ const PREROLL_VIDEOS = ['kJQP7kiw5Fk', '9bZkp7q19f0', 'JGwWNGJdvx8', 'OPf0YbXqDm
 const LONG_VIDEO = arg('--long-video', 'aqz-KE-bpKQ');
 const LIVE_CHANNEL = arg('--live', 'https://www.youtube.com/@NASA/live');
 const PLAYLIST = arg('--playlist', 'https://www.youtube.com/watch?v=kJQP7kiw5Fk&list=PLFgquLnL59alCl_2TQvOiD5Vgm1hCaGSI');
-
-/** Runs in every document from its first moment and samples the player 20 times a second. */
-const SAMPLER = `
-(() => {
-  if (window.top !== window || window.__m) return;
-  const m = window.__m = { adMs: 0, adEpisodes: 0, firstPlayerAt: null, firstAdAt: null, firstContentAt: null, reached3sAt: null, stalledMs: 0, enforcement: false, hiddenSamples: 0, samples: 0, events: [] };
-  let wasAd = false; let last = performance.now();
-  setInterval(() => {
-    const now = performance.now(); const dt = now - last; last = now; m.samples++;
-    if (document.visibilityState !== 'visible') m.hiddenSamples++;
-    const p = document.querySelector('#movie_player, #shorts-player'); const v = p && p.querySelector('video');
-    if (p && m.firstPlayerAt === null) m.firstPlayerAt = Math.round(now);
-    if (document.querySelector('ytd-enforcement-message-view-model')) m.enforcement = true;
-    if (!p || !v) return;
-    const ad = p.classList.contains('ad-showing') || p.classList.contains('ad-interrupting');
-    if (ad) { m.adMs += dt; if (!wasAd) { m.adEpisodes++; if (m.firstAdAt === null) m.firstAdAt = Math.round(now); m.events.push(['ad', Math.round(now)]); } }
-    else if (wasAd) m.events.push(['ad-end', Math.round(now)]);
-    wasAd = ad;
-    if (!ad && m.firstContentAt === null && v.currentTime > 0.05 && !v.paused && v.readyState >= 2) { m.firstContentAt = Math.round(now); m.events.push(['content', Math.round(now)]); }
-    // A first frame is not playback yet: also note when three seconds of the video have really played,
-    // and how long the player sat still (not paused, not advancing) before that.
-    if (!ad && m.reached3sAt === null && v.currentTime >= 3) { m.reached3sAt = Math.round(now); m.events.push(['3s', Math.round(now)]); }
-    if (!ad && m.reached3sAt === null && !v.paused && m.firstContentAt !== null && v.currentTime === m.time) m.stalledMs += dt;
-    m.ad = ad; m.time = v.currentTime; m.paused = v.paused; m.ready = v.readyState; m.height = v.videoHeight; m.duration = v.duration; m.ended = v.ended;
-  }, 50);
-})();`;
-
-const read = (page) => page.evaluate(`(() => { const m = window.__m; return m ? { ...m, adMs: Math.round(m.adMs), stalledMs: Math.round(m.stalledMs), url: location.href, visible: document.visibilityState } : null; })()`);
-const pageAds = (page) =>
-  page.evaluate(`(() => { const sel = 'ytd-ad-slot-renderer, ytd-promoted-sparkles-web-renderer, #player-ads > *, ytd-companion-slot-renderer, ytd-in-feed-ad-layout-renderer, ytd-banner-promo-renderer, #masthead-ad'; const all = [...document.querySelectorAll(sel)]; return { adElements: all.length, visibleAdElements: all.filter((e) => e.offsetParent !== null && e.getBoundingClientRect().height > 0).length }; })()`);
-const player = (code) => `(() => { const p = document.querySelector('#movie_player'); if (!p) return null; ${code} })()`;
-
-async function openVideo(page, url, settleMs) {
-  await page.navigate(url);
-  await sleep(1500);
-  if (await rejectConsent(page)) await sleep(2000);
-  await waitFor(() => read(page), 'sampler', 30_000);
-  // Without a click the player may wait; a trusted "k" key press is what a user would do. Recorded in the result.
-  let nudged = false;
-  const started = Date.now();
-  while (Date.now() - started < settleMs) {
-    await sleep(500);
-    const m = await read(page).catch(() => null);
-    if (m && m.firstContentAt !== null) break;
-    // Still paused 8 s after the player appeared, no ad: start it like a user would.
-    if (m && !nudged && m.firstPlayerAt !== null && m.adMs === 0 && m.paused && Date.now() - started > 8000) {
-      await page.evaluate(player(`p.playVideo && p.playVideo(); return true;`)).catch(() => null);
-      nudged = true;
-    }
-  }
-  return nudged;
-}
-
-/**
- * What happened to advertising on the network during one video.
- *
- * Advertising video data is recognised by what distinguishes it in the unprotected reference run:
- * a "ctier" parameter on video data requests, or a plain GET for video data whose expiry lies years
- * ahead (the content stream uses POST and expires within hours). Advertising calls are the known
- * ad endpoints. Categories follow the test plan:
- *   1 no advertising request made · 2 requested, stopped before any data · 3 partly downloaded
- *   4 downloaded, not shown · 5 shown · 6 cannot be told apart from content
- */
-function classifyNetwork(requests, adSeconds) {
-  const now = Date.now() / 1000;
-  const media = { requests: 0, stopped: 0, bytes: 0, partial: 0 };
-  const calls = { requests: 0, stopped: 0 };
-  let contentBytes = 0;
-  for (const r of requests) {
-    let u;
-    try {
-      u = new URL(r.url);
-    } catch {
-      continue;
-    }
-    const stopped = r.blocked !== null || (r.failed !== null && !r.bytes);
-    if (u.pathname.endsWith('/videoplayback')) {
-      const expire = Number(u.searchParams.get('expire') ?? 0);
-      const isAd = u.searchParams.has('ctier') || (r.method === 'GET' && expire > now + 365 * 86400);
-      if (!isAd) {
-        contentBytes += r.bytes || 0;
-        continue;
-      }
-      media.requests++;
-      if (stopped) media.stopped++;
-      else {
-        media.bytes += r.bytes || 0;
-        if (r.failed) media.partial++;
-      }
-    } else if (/(^|\.)doubleclick\.net$|(^|\.)googleadservices\.com$|(^|\.)googlesyndication\.com$|^imasdk\.googleapis\.com$/.test(u.hostname) || (/(^|\.)youtube\.com$/.test(u.hostname) && /^\/(pagead\/|api\/stats\/ads|youtubei\/v1\/player\/ad_break|get_midroll_info|ptracking)/.test(u.pathname))) {
-      calls.requests++;
-      if (stopped) calls.stopped++;
-    }
-  }
-  let category;
-  if (adSeconds > 0) category = 5;
-  else if (media.requests === 0 && calls.requests === 0) category = 1;
-  else if (media.bytes === 0 && media.requests === media.stopped && calls.requests === calls.stopped) category = 2;
-  else if (media.bytes > 0 && media.partial > 0) category = 3;
-  else if (media.bytes > 0) category = 4;
-  else category = 2; // advertising calls went out, no advertising media was fetched
-  return { category, adMedia: { ...media, kB: Math.round(media.bytes / 1024) }, adCalls: calls, callsReachedServer: calls.requests - calls.stopped, contentKB: Math.round(contentBytes / 1024) };
-}
 
 async function preroll(page, videoId, run, network) {
   const networkStart = network ? network().length : 0;

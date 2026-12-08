@@ -10,7 +10,7 @@ import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, openSync, rmSync, writeFileSync, copyFileSync, cpSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 export const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -211,16 +211,39 @@ class CdpPage {
    * Records every network request of this page from now on. Returns a function that yields the list:
    * { url, type, method, status, bytes (as transferred), blocked (reason, if the browser itself blocked it), failed }.
    */
-  async recordNetwork() {
+  /** `options.initiators`: keep who started each request (script stack), for request tracing. */
+  async recordNetwork(options = {}) {
     const requests = new Map();
     this.connection.listeners.push((message) => {
       if (message.sessionId !== this.sessionId || !message.method?.startsWith('Network.')) return;
       const p = message.params;
-      if (message.method === 'Network.requestWillBeSent') requests.set(p.requestId, { url: p.request.url, method: p.request.method, type: p.type, status: null, bytes: 0, blocked: null, failed: null, at: Math.round(p.timestamp * 1000) });
+      if (message.method === 'Network.requestWillBeSent') {
+        // A redirect reuses the request id; keep the first entry and note the hop.
+        const known = requests.get(p.requestId);
+        if (known && p.redirectResponse) {
+          known.redirects = (known.redirects ?? 0) + 1;
+          known.url = p.request.url;
+          return;
+        }
+        requests.set(p.requestId, {
+          url: p.request.url, method: p.request.method, type: p.type, status: null, bytes: 0, blocked: null, failed: null,
+          id: p.requestId, at: Math.round(p.timestamp * 1000), frameId: p.frameId, postBytes: p.request.postData ? p.request.postData.length : p.request.hasPostData ? -1 : 0,
+          initiator: options.initiators ? summariseInitiator(p.initiator) : undefined,
+        });
+      }
       const entry = requests.get(p.requestId);
       if (!entry) return;
-      if (message.method === 'Network.responseReceived') entry.status = p.response.status;
-      else if (message.method === 'Network.loadingFinished') entry.bytes = p.encodedDataLength;
+      if (message.method === 'Network.responseReceived') {
+        entry.status = p.response.status;
+        entry.protocol = p.response.protocol;
+        entry.fromCache = Boolean(p.response.fromDiskCache || p.response.fromServiceWorker || p.response.fromPrefetchCache);
+        const t = p.response.timing;
+        // Phases in ms (Chromium resource timing, relative to requestTime); -1 means "did not happen" (reused connection).
+        if (t) entry.timing = { requestTime: Math.round(t.requestTime * 1000), dns: t.dnsStart >= 0 ? +(t.dnsEnd - t.dnsStart).toFixed(1) : -1, connect: t.connectStart >= 0 ? +(t.connectEnd - t.connectStart).toFixed(1) : -1, tls: t.sslStart >= 0 ? +(t.sslEnd - t.sslStart).toFixed(1) : -1, send: +t.sendStart.toFixed(1), headers: +t.receiveHeadersEnd.toFixed(1) };
+      } else if (message.method === 'Network.loadingFinished') {
+        entry.bytes = p.encodedDataLength;
+        entry.doneAt = Math.round(p.timestamp * 1000);
+      }
       else if (message.method === 'Network.dataReceived') entry.bytes = Math.max(entry.bytes, (entry.received = (entry.received ?? 0) + p.encodedDataLength));
       else if (message.method === 'Network.loadingFailed') {
         entry.failed = p.errorText;
@@ -228,7 +251,17 @@ class CdpPage {
       }
     });
     await this.send('Network.enable');
+    // Async parents (setTimeout, promise, …) in initiator stacks need the debugger's async stack tracking.
+    if (options.asyncStacks) {
+      await this.send('Debugger.enable').catch(() => undefined);
+      await this.send('Debugger.setAsyncCallStackDepth', { maxDepth: 16 }).catch(() => undefined);
+    }
     return () => [...requests.values()];
+  }
+  /** Body of a recorded response as bytes (Chromium keeps it for a while after the request finished). */
+  async responseBody(requestId) {
+    const r = await this.send('Network.getResponseBody', { requestId });
+    return Buffer.from(r.body, r.base64Encoded ? 'base64' : 'utf8');
   }
   async navigate(url) {
     await this.send('Page.navigate', { url });
@@ -241,6 +274,38 @@ class CdpPage {
   async click(x, y) {
     await this.send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
     await this.send('Input.dispatchMouseEvent', { type: 'mouseReleased', x, y, button: 'left', clickCount: 1 });
+  }
+}
+
+/**
+ * Initiator of a request in a compact, comparable form: type plus the innermost script frames (sync and
+ * async parents, marked "-- <reason>"). Frames of injected scripts (scriptlet wrappers) are only counted,
+ * so they cannot push the page's own frames out of the window.
+ */
+function summariseInitiator(initiator) {
+  if (!initiator) return null;
+  const frames = [];
+  let injected = 0;
+  for (let stack = initiator.stack; stack && frames.length < 24; stack = stack.parent) {
+    if (stack.description && frames.length) frames.push(`-- ${stack.description}`);
+    for (const f of stack.callFrames ?? []) {
+      if (frames.length >= 24) break;
+      if (!f.url) {
+        injected++;
+        continue;
+      }
+      frames.push(`${f.functionName || '(anonymous)'} @ ${shortScriptUrl(f.url)}:${f.lineNumber + 1}:${f.columnNumber + 1}`);
+    }
+  }
+  return { type: initiator.type, url: initiator.url ? shortScriptUrl(initiator.url) : undefined, injectedFrames: injected, frames };
+}
+function shortScriptUrl(url) {
+  if (!url) return '(inline/injected)';
+  try {
+    const u = new URL(url);
+    return `${u.hostname}${u.pathname}`.replace(/\/s\/player\/([0-9a-f]+)\//, '/s/player/$1/').slice(0, 90);
+  } catch {
+    return url.slice(0, 90);
   }
 }
 
@@ -308,7 +373,9 @@ const EDGE = `${process.env['ProgramFiles(x86)']}\\Microsoft\\Edge\\Application\
 export function browserCatalog(portableDir) {
   const electron = electronBinary();
   return {
-    opennull: { label: 'OpenNull (development build of this source tree)', kind: 'cdp', exe: electron, appArgs: [join(root, 'apps', 'desktop')], opennull: true },
+    // OPENNULL_APP_DIR: a frozen copy of the built app (scripts/compare/snapshot-app.mjs), so a long
+    // measurement keeps measuring the same build while the source tree changes.
+    opennull: { label: process.env.OPENNULL_APP_DIR ? `OpenNull (development build, snapshot ${basename(process.env.OPENNULL_APP_DIR)})` : 'OpenNull (development build of this source tree)', kind: 'cdp', exe: electron, appArgs: [process.env.OPENNULL_APP_DIR ?? join(root, 'apps', 'desktop')], opennull: true },
     // The released 0.1.0 (installed silently into a temp folder) as "previous filter engine" reference.
     // It blocks autoplay everywhere and applies that setting only to new tabs, so the measurement
     // switches the setting off and opens the page in a new tab.
@@ -442,6 +509,30 @@ async function launchInto(spec, options) {
     version: page.browserVersion,
     stats: () => processStats(profileDir),
     onTop: (on = true) => keepOnTop(processStats(profileDir).processes.map((p) => p.pid), on),
+    /**
+     * OpenNull only: calls the browser's own API the way its own pages do. `scope` "chrome" uses the toolbar;
+     * "page" uses an internal page (methods such as the filter log are only open to those), opened once in a
+     * background tab so the measured tab stays in front.
+     */
+    async invoke(method, arg = null, scope = 'chrome') {
+      if (!spec.opennull || spec.kind !== 'cdp') throw new Error('invoke is only available for OpenNull');
+      const find = async (prefix) => (await connection.send('Target.getTargets')).targetInfos.find((t) => t.url.startsWith(prefix));
+      let target = await find(scope === 'page' ? 'opennull://protection' : 'opennull://chrome');
+      if (!target && scope === 'page') {
+        await handle.invoke('tabs.create', { url: 'opennull://protection/', background: true });
+        target = await waitFor(() => find('opennull://protection'), 'internal page', 15_000, 200);
+      }
+      if (!target) throw new Error(`${scope} target not found`);
+      const { sessionId } = await connection.send('Target.attachToTarget', { targetId: target.targetId, flatten: true });
+      await waitFor(async () => (await connection.send('Runtime.evaluate', { expression: `typeof window.browser === 'object' && typeof window.browser.invoke === 'function'`, returnByValue: true }, { sessionId })).result?.value === true, 'page bridge', 15_000, 200);
+      try {
+        const result = await connection.send('Runtime.evaluate', { expression: `window.browser.invoke(${JSON.stringify(method)}, ${JSON.stringify(arg)})`, awaitPromise: true, returnByValue: true }, { sessionId });
+        if (result.exceptionDetails) throw new Error(`${method} failed: ${result.exceptionDetails.exception?.description ?? result.exceptionDetails.text}`);
+        return result.result?.value;
+      } finally {
+        await connection.send('Target.detachFromTarget', { sessionId }).catch(() => undefined);
+      }
+    },
     /** Same outer window size for every browser; returns the page's inner size afterwards. */
     async normalizeSize(bounds = [40, 40, 1600, 1000]) {
       setWindowBounds(processStats(profileDir).processes.map((p) => p.pid), bounds);
