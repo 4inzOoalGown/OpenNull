@@ -94,6 +94,7 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     if (youtubeChanged || JSON.stringify(previous.adblock) !== JSON.stringify(saved.adblock)) services.adblock.onSettingsChanged();
     if (youtubeChanged) services.windows.broadcast('youtube-status', services.youtube.status());
     if (previous.tabs.blockAutoplay !== saved.tabs.blockAutoplay) services.windows.onWebPreferencesChanged();
+    if (previous.appearance.forceDarkPages !== saved.appearance.forceDarkPages) services.windows.refreshPageColors();
     if (previous.privacy.webrtcPolicy !== saved.privacy.webrtcPolicy) {
       const policy = saved.privacy.webrtcPolicy === 'default' ? 'default' : saved.privacy.webrtcPolicy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp';
       for (const window of services.windows.windows) for (const tab of window.tabs) if (tab.kind === 'web') tab.webContents?.setWebRTCIPHandlingPolicy(policy);

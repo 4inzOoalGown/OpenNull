@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { SearchEngine, Settings, SettingsPatch } from '@browser/shared';
+import { ACCENT_PRESET_IDS, ACCENT_PRESETS, GESTURES, type SearchEngine, type Settings, type SettingsPatch } from '@browser/shared';
 import { call, useQuery } from '../api.js';
 import { Card, Section, SelectSetting, Setting, TextSetting, ToggleSetting } from '../components.js';
 import { Icon } from '../icons.js';
@@ -31,21 +31,69 @@ export function General({ s, patch, t }: SectionProps) {
 
 export function Appearance({ s, patch, t }: SectionProps) {
   return (
-    <Card>
-      <SelectSetting
-        label={t('set.theme')}
-        value={s.appearance.theme}
-        onChange={(theme) => patch({ appearance: { theme } })}
-        options={[
-          { value: 'system', label: t('set.theme.system') },
-          { value: 'light', label: t('set.theme.light') },
-          { value: 'dark', label: t('set.theme.dark') },
-        ]}
-      />
-      <ToggleSetting label={t('set.bookmarksBar')} desc="Ctrl+Shift+B" checked={s.appearance.showBookmarksBar} onChange={(showBookmarksBar) => patch({ appearance: { showBookmarksBar } })} />
-    </Card>
+    <>
+      <Card>
+        <SelectSetting
+          label={t('set.theme')}
+          value={s.appearance.theme}
+          onChange={(theme) => patch({ appearance: { theme } })}
+          options={[
+            { value: 'system', label: t('set.theme.system') },
+            { value: 'light', label: t('set.theme.light') },
+            { value: 'dark', label: t('set.theme.dark') },
+          ]}
+        />
+        <Setting label={t('set.accent')} desc={t('set.accent.desc')}>
+          <div className="swatches" role="radiogroup" aria-label={t('set.accent')}>
+            {ACCENT_PRESET_IDS.map((id) => (
+              <button
+                key={id}
+                role="radio"
+                aria-checked={s.appearance.accent === id}
+                className="swatch"
+                title={t(`set.accent.${id}`)}
+                aria-label={t(`set.accent.${id}`)}
+                style={{ background: `linear-gradient(135deg, ${ACCENT_PRESETS[id].light} 50%, ${ACCENT_PRESETS[id].dark} 50%)` }}
+                onClick={() => patch({ appearance: { accent: id } })}
+              />
+            ))}
+            <label className={`swatch custom${s.appearance.accent.startsWith('#') ? ' selected' : ''}`} title={t('set.accent.custom')}>
+              <input
+                type="color"
+                aria-label={t('set.accent.custom')}
+                value={s.appearance.accent.startsWith('#') ? s.appearance.accent : '#3a7bd5'}
+                onChange={(e) => patch({ appearance: { accent: e.target.value.toLowerCase() } })}
+              />
+            </label>
+          </div>
+        </Setting>
+        <ToggleSetting label={t('set.tintFrame')} desc={t('set.tintFrame.desc')} checked={s.appearance.tintFrame} onChange={(tintFrame) => patch({ appearance: { tintFrame } })} />
+        <ToggleSetting label={t('set.bookmarksBar')} desc="Ctrl+Shift+B" checked={s.appearance.showBookmarksBar} onChange={(showBookmarksBar) => patch({ appearance: { showBookmarksBar } })} />
+      </Card>
+      <Section title={t('set.pages')}>
+        <Card>
+          <ToggleSetting label={t('set.forceDark')} desc={t('set.forceDark.desc')} checked={s.appearance.forceDarkPages} onChange={(forceDarkPages) => patch({ appearance: { forceDarkPages } })} />
+        </Card>
+      </Section>
+      <Section title={t('set.mouse')}>
+        <Card>
+          <ToggleSetting label={t('set.gestures')} desc={t('set.gestures.desc')} checked={s.mouse.gestures} onChange={(gestures) => patch({ mouse: { gestures } })} />
+          {s.mouse.gestures && (
+            <div className="list-row gesture-list">
+              {GESTURES.map((g) => (
+                <span key={g.pattern} className="gesture">
+                  <span className="mono">{[...g.pattern].map((d) => ARROWS[d]).join('')}</span> {t(`gesture.${g.action}`)}
+                </span>
+              ))}
+            </div>
+          )}
+        </Card>
+      </Section>
+    </>
   );
 }
+
+const ARROWS: Record<string, string> = { L: '←', R: '→', U: '↑', D: '↓' };
 
 export function Startup({ s, patch, t }: SectionProps) {
   return (

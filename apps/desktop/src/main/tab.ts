@@ -1,11 +1,12 @@
 import { WebContentsView, type WebContents, type WebPreferences } from 'electron';
 import {
-  BRANDING, INTERNAL_PAGES, emptyCounts, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
-  type BlockCounts, type BlockedPopup, type ConnectionState, type InterstitialInfo, type StatCategory, type TabState,
+  BRANDING, GestureTracker, INTERNAL_PAGES, emptyCounts, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
+  type BlockCounts, type BlockedPopup, type ConnectionState, type GestureAction, type InterstitialInfo, type PageColors, type StatCategory, type TabState,
 } from '@browser/shared';
 import { checkContentNavigation, decidePopup, isAllowedBrowserInitiated, isCertificateError, isHttpsFallbackError } from '@browser/security-engine';
 import type { BrowserWindowController } from './browser-window.js';
 import { menuText, showPageContextMenu } from './menus.js';
+import { PageDarkMode } from './page-dark-mode.js';
 import { PATHS } from './paths.js';
 import type { PageContext } from './request-pipeline.js';
 import type { Services } from './services.js';
@@ -144,6 +145,11 @@ export class Tab {
   private prefsGeneration = 0;
   /** History to restore when a sleeping tab wakes up. */
   private sleepingHistory: TabHistory | null = null;
+  /** Forced dark mode of the current web view; created the first time it is wanted. */
+  private darkMode: PageDarkMode | null = null;
+  private readonly gesture = new GestureTracker();
+  /** A finished mouse gesture swallows the context menu of its own button release. */
+  private gestureEndedAt = 0;
 
   readonly pageContext: PageContext;
 
@@ -192,6 +198,7 @@ export class Tab {
     this.services.windows.registerTabContents(wc.id, this);
     if (this.kind === 'web') this.wireWebContents(wc);
     else this.wireInternalContents(wc);
+    this.wireGestures(wc);
     wc.setAudioMuted(this.muted);
     this.window.onTabViewChanged(this);
   }
@@ -201,6 +208,8 @@ export class Tab {
     if (!view) return;
     this.view = null;
     const wc = view.webContents;
+    this.darkMode = null;
+    this.gesture.cancel();
     this.services.windows.unregisterTabContents(wc.id);
     this.services.permissions.onTabNavigated(wc.id, null);
     this.services.auth.cancelFor(wc.id);
@@ -482,7 +491,7 @@ export class Tab {
       }
     });
     wc.on('before-input-event', (event, input) => this.handleKey(event, input));
-    wc.on('context-menu', (_e, params) => showPageContextMenu(this.services, this, params, true));
+    wc.on('context-menu', (_e, params) => this.gestureJustEnded() || showPageContextMenu(this.services, this, params, true));
   }
 
   private handleKey(event: Electron.Event, input: Electron.Input): void {
@@ -522,6 +531,8 @@ export class Tab {
       this.blockedPopups = [];
       this.crashed = false;
       this.url = event.url;
+      // Before the new document paints, so it does not flash in the wrong colours.
+      this.applyPageColors(event.url);
       this.window.scheduleStatePush();
     });
 
@@ -531,6 +542,8 @@ export class Tab {
       else if (this.forwardStack.length > 0 && !wc.navigationHistory.canGoForward()) this.forwardStack = [];
       const previousOrigin = safeParseUrl(this.committedUrl)?.origin ?? null;
       this.committedUrl = url;
+      // A redirect may have changed the site.
+      this.applyPageColors(url);
       const origin = safeParseUrl(url)?.origin ?? null;
       if (origin !== previousOrigin) this.services.permissions.onTabNavigated(wc.id, origin);
       if (this.interstitial) return;
@@ -626,7 +639,7 @@ export class Tab {
     wc.on('found-in-page', (_e, result) => {
       this.window.sendToChrome('find-result', { tabId: this.id, matches: result.matches, activeMatch: result.activeMatchOrdinal });
     });
-    wc.on('context-menu', (_e, params) => showPageContextMenu(this.services, this, params, false));
+    wc.on('context-menu', (_e, params) => this.gestureJustEnded() || showPageContextMenu(this.services, this, params, false));
     wc.on('before-input-event', (event, input) => {
       if (input.type === 'keyDown') this.noteGesture(true);
       this.handleKey(event, input);
@@ -636,6 +649,73 @@ export class Tab {
       if (input.type === 'mouseDown' || input.type === 'touchStart' || input.type === 'gestureTapDown') this.noteGesture(true);
       else if (input.type === 'mouseUp' || input.type === 'touchEnd' || input.type === 'gestureTap') this.noteGesture(false);
     });
+  }
+
+  // ----------------------------------------------------------------- page colours
+
+  /** Whether web pages at `url` are shown in forced dark mode (null: not a web page). */
+  pageColorsFor(url: string): PageColors {
+    const parsed = safeParseUrl(url);
+    if (!parsed || (parsed.protocol !== 'https:' && parsed.protocol !== 'http:' && parsed.protocol !== 'file:')) return null;
+    if (!this.services.settings.get().appearance.forceDarkPages) return null;
+    return this.services.siteSettings.get(parsed.hostname).darkMode === false ? 'own' : 'dark';
+  }
+
+  private applyPageColors(url: string): void {
+    const wc = this.webContents;
+    if (!wc || this.kind !== 'web') return;
+    const dark = this.pageColorsFor(url) === 'dark';
+    if (!dark && !this.darkMode) return;
+    this.darkMode ??= new PageDarkMode(wc);
+    this.darkMode.set(dark);
+  }
+
+  /** After a change of the setting or of the site's exception. */
+  refreshPageColors(): void {
+    this.applyPageColors(this.committedUrl || this.url);
+    this.window.scheduleStatePush();
+  }
+
+  // ----------------------------------------------------------------- mouse gestures
+
+  private wireGestures(wc: WebContents): void {
+    wc.on('before-mouse-event', (event, mouse) => {
+      const gesture = this.gesture;
+      if (mouse.type === 'mouseDown') {
+        if (mouse.button === 'right' && this.services.settings.get().mouse.gestures) gesture.start(mouse.x, mouse.y);
+        else gesture.cancel();
+        return;
+      }
+      if (!gesture.active) return;
+      // Chromium reports the held button as the button of a move event (and, depending on the source, as a modifier).
+      const rightHeld = mouse.button === 'right' || (mouse.modifiers?.some((m) => m.toLowerCase() === 'rightbuttondown') ?? false);
+      if (mouse.type === 'mouseMove' || mouse.type === 'mouseLeave') {
+        // Released outside the page, or the button state got lost: no gesture.
+        if (!rightHeld) return gesture.cancel();
+        gesture.move(mouse.x, mouse.y);
+        // While a gesture is being drawn the page does not see the movement (no drag-selecting, no hover menus).
+        if (gesture.drawing) event.preventDefault();
+        return;
+      }
+      if (mouse.type === 'mouseUp' && mouse.button === 'right') {
+        const drawn = gesture.drawing;
+        const action = gesture.end();
+        if (!drawn) return;
+        // The release is not passed on: on Windows that is what would open the context menu.
+        event.preventDefault();
+        this.gestureEndedAt = Date.now();
+        if (action) setImmediate(() => this.runGesture(action));
+      }
+    });
+  }
+
+  private gestureJustEnded(): boolean {
+    return Date.now() - this.gestureEndedAt < 400;
+  }
+
+  private runGesture(action: GestureAction): void {
+    if (this.destroyed) return;
+    this.window.handleShortcut(action, this);
   }
 
   /** Milliseconds since the last real mouse or keyboard input in this tab's page. */
@@ -752,6 +832,7 @@ export class Tab {
       interstitial: this.interstitial !== null,
       zoomPercent: wc ? Math.round(wc.getZoomFactor() * 100) : 100,
       connection: this.connectionState(),
+      pageColors: this.kind === 'web' && !this.interstitial ? this.pageColorsFor(this.url) : null,
       blocked: { ...this.counts },
     };
   }

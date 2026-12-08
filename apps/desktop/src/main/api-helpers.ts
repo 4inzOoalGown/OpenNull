@@ -275,6 +275,7 @@ export async function importData(services: Services, window: BrowserWindowContro
       for (const entry of data.siteSettings.slice(0, 5000)) {
         if (entry && typeof entry.host === 'string' && /^[a-z0-9.-]{1,253}$/i.test(entry.host)) services.siteSettings.set(entry.host, entry.settings as never);
       }
+      services.windows.refreshPageColors();
     }
     if (Array.isArray(data.permissions)) {
       for (const p of data.permissions.slice(0, 5000)) {

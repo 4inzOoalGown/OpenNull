@@ -23,12 +23,12 @@ describe('database', () => {
 
   it('keeps data across close and reopen', () => {
     let { db } = AppDatabase.open(file);
-    new SettingsStore(new KeyValueStore(db)).save({ ...DEFAULT_SETTINGS, appearance: { theme: 'dark', showBookmarksBar: true } });
+    new SettingsStore(new KeyValueStore(db)).save({ ...DEFAULT_SETTINGS, appearance: { ...DEFAULT_SETTINGS.appearance, theme: 'dark', showBookmarksBar: true } });
     new BookmarkStore(db).add(BOOKMARK_BAR_ID, 'url', 'Example', 'https://example.com/');
     new HistoryStore(db).add('https://example.com/', 'Example');
     db.close();
     ({ db } = AppDatabase.open(file));
-    expect(new SettingsStore(new KeyValueStore(db)).get().appearance).toEqual({ theme: 'dark', showBookmarksBar: true });
+    expect(new SettingsStore(new KeyValueStore(db)).get().appearance).toEqual({ ...DEFAULT_SETTINGS.appearance, theme: 'dark', showBookmarksBar: true });
     expect(new BookmarkStore(db).findByUrl('https://example.com/')?.title).toBe('Example');
     expect(new HistoryStore(db).count()).toBe(1);
     db.close();

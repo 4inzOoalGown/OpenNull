@@ -1,3 +1,4 @@
+import { DEFAULT_ACCENT, isValidAccent } from './appearance.js';
 import { BUILTIN_SEARCH_ENGINES, isValidSearchTemplate, type SearchEngine } from './search-engines.js';
 
 export type ProtectionLevel = 'standard' | 'strict' | 'custom';
@@ -15,7 +16,16 @@ export interface CustomFilterList {
 
 export interface Settings {
   general: { language: 'system' | 'de' | 'en'; restoreSession: boolean };
-  appearance: { theme: ThemeMode; showBookmarksBar: boolean };
+  appearance: {
+    theme: ThemeMode;
+    /** Preset name (see ACCENT_PRESETS) or '#rrggbb'. */
+    accent: string;
+    /** Tints tab strip and toolbar with the accent colour. */
+    tintFrame: boolean;
+    showBookmarksBar: boolean;
+    /** Chromium's automatic dark mode for web pages; single sites can be excluded (SiteSettings.darkMode). */
+    forceDarkPages: boolean;
+  };
   startup: { homepage: string; newTabShowsHomepage: boolean };
   search: { defaultEngine: string; suggestions: boolean; customEngines: SearchEngine[] };
   tabs: { hibernateInactive: boolean; hibernateAfterMinutes: number; openNewTabNextToCurrent: boolean; blockAutoplay: boolean };
@@ -46,6 +56,8 @@ export interface Settings {
   youtube: { module: boolean; disabledPatches: string[]; diagnostics: boolean };
   security: { httpsFirst: boolean; blockDangerousSites: boolean; lookalikeWarning: boolean };
   permissions: { blockNotificationRequests: boolean };
+  /** Hold the right mouse button and draw (see GESTURES). */
+  mouse: { gestures: boolean };
   performance: { hardwareAcceleration: boolean };
   advanced: { filterLogging: boolean };
 }
@@ -61,7 +73,7 @@ export const LEVEL_LISTS: Record<Exclude<ProtectionLevel, 'custom'>, string[]> =
 
 export const DEFAULT_SETTINGS: Settings = {
   general: { language: 'system', restoreSession: true },
-  appearance: { theme: 'system', showBookmarksBar: false },
+  appearance: { theme: 'system', accent: DEFAULT_ACCENT, tintFrame: false, showBookmarksBar: false, forceDarkPages: false },
   startup: { homepage: '', newTabShowsHomepage: false },
   search: { defaultEngine: 'duckduckgo', suggestions: false, customEngines: [] },
   tabs: { hibernateInactive: true, hibernateAfterMinutes: 30, openNewTabNextToCurrent: false, blockAutoplay: true },
@@ -91,14 +103,16 @@ export const DEFAULT_SETTINGS: Settings = {
   youtube: { module: true, disabledPatches: [], diagnostics: false },
   security: { httpsFirst: true, blockDangerousSites: true, lookalikeWarning: true },
   permissions: { blockNotificationRequests: false },
+  mouse: { gestures: true },
   performance: { hardwareAcceleration: true },
   advanced: { filterLogging: false },
 };
 
-type Constraint = { enum?: readonly string[]; min?: number; max?: number; maxLength?: number };
+type Constraint = { enum?: readonly string[]; min?: number; max?: number; maxLength?: number; valid?: (value: string) => boolean };
 const CONSTRAINTS: Record<string, Constraint> = {
   'general.language': { enum: ['system', 'de', 'en'] },
   'appearance.theme': { enum: ['system', 'light', 'dark'] },
+  'appearance.accent': { valid: isValidAccent, maxLength: 16 },
   'startup.homepage': { maxLength: 2048 },
   'search.defaultEngine': { maxLength: 64 },
   'tabs.hibernateAfterMinutes': { min: 1, max: 1440 },
@@ -119,6 +133,7 @@ function sanitizeLeaf(path: string, fallback: unknown, input: unknown): unknown 
   if (typeof fallback === 'string') {
     if (typeof input !== 'string') return fallback;
     if (c?.enum && !c.enum.includes(input)) return fallback;
+    if (c?.valid && !c.valid(input)) return fallback;
     if (input.length > (c?.maxLength ?? 4096)) return fallback;
     return input;
   }
@@ -259,8 +274,10 @@ export interface SiteSettings {
   sponsorblock?: boolean;
   /** Media with sound may start without a click on this site (only relevant while autoplay is blocked globally). */
   autoplay?: boolean;
+  /** false: show this site in its own colours although dark mode is forced for web pages. */
+  darkMode?: boolean;
 }
-export const SITE_SETTING_KEYS = ['adblock', 'cosmetic', 'scriptlets', 'popups', 'stripTrackingParams', 'sponsorblock', 'autoplay'] as const;
+export const SITE_SETTING_KEYS = ['adblock', 'cosmetic', 'scriptlets', 'popups', 'stripTrackingParams', 'sponsorblock', 'autoplay', 'darkMode'] as const;
 
 /**
  * Sites whose whole purpose is playing the media the user just opened. With

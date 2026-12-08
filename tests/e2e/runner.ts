@@ -5,12 +5,12 @@
  *
  *   npm run test:e2e
  */
-import { app, WebContentsView } from 'electron';
+import { app, Menu, nativeTheme, WebContentsView } from 'electron';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { FILTER_CATALOG, type FetchText } from '@browser/filter-manager';
-import { BRANDING, internalUrl, type InternalPage, type Settings } from '@browser/shared';
+import { ACCENT_PRESETS, BRANDING, accentColours, internalUrl, type InternalPage, type Settings } from '@browser/shared';
 import { prepareApp, startBrowser } from '../../apps/desktop/src/main/bootstrap.js';
 import { AdblockService } from '../../apps/desktop/src/main/adblock-service.js';
 import type { BrowserWindowController } from '../../apps/desktop/src/main/browser-window.js';
@@ -1129,6 +1129,198 @@ async function runRegressionTests(site: (path: string) => string): Promise<void>
     await settle(background);
     equal(await js<string>(background, 'document.visibilityState'), 'hidden', 'tab opened in the background');
     closeExtraTabs();
+  });
+
+  await runAppearanceTests(site);
+}
+
+// ------------------------------------------------------------------------------------------------
+
+/** Brightness (0–255) of one pixel of the page, x and y as fractions of the view. */
+async function brightness(tab: Tab, fx: number, fy: number): Promise<number> {
+  const wc = tab.webContents!;
+  const { width, height } = tab.view!.getBounds();
+  const image = await wc.capturePage({ x: Math.round(width * fx), y: Math.round(height * fy), width: 1, height: 1 });
+  const [b = 0, g = 0, r = 0] = image.toBitmap();
+  return Math.round((r + g + b) / 3);
+}
+
+function patchSettings(change: (s: Settings) => Settings): void {
+  services.updateSettings(change(services.settings.get()));
+}
+
+/** Right button down at the first point, moves in 10 px steps through the others, release at the last. */
+async function drawGesture(tab: Tab, points: [number, number][]): Promise<void> {
+  const wc = tab.webContents!;
+  wc.focus();
+  let [x, y] = points[0]!;
+  wc.sendInputEvent({ type: 'mouseDown', x, y, button: 'right', clickCount: 1 });
+  for (const [tx, ty] of points.slice(1)) {
+    const steps = Math.max(1, Math.ceil(Math.hypot(tx - x, ty - y) / 10));
+    const [sx, sy] = [x, y];
+    for (let i = 1; i <= steps; i++) {
+      x = Math.round(sx + ((tx - sx) * i) / steps);
+      y = Math.round(sy + ((ty - sy) * i) / steps);
+      wc.sendInputEvent({ type: 'mouseMove', x, y, button: 'right' });
+    }
+  }
+  wc.sendInputEvent({ type: 'mouseUp', x, y, button: 'right', clickCount: 1 });
+  await sleep(350);
+}
+
+async function runAppearanceTests(site: (path: string) => string): Promise<void> {
+  const chromeCss = (window: BrowserWindowController, expression: string) => window.chrome.webContents.executeJavaScript(expression) as Promise<string>;
+
+  await test('appearance: accent colour and tinted frame reach the toolbar and the internal pages', async () => {
+    const window = win();
+    const scheme = nativeTheme.shouldUseDarkColors ? 'dark' : 'light';
+    const accentOf = (wc: Electron.WebContents) => wc.executeJavaScript(`getComputedStyle(document.documentElement).getPropertyValue('--c-accent').trim()`) as Promise<string>;
+    const settingsTab = await openTab(internalUrl('settings', { section: 'appearance' }));
+    try {
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, accent: 'blue' } }));
+      await waitFor(() => accentOf(window.chrome.webContents).then((c) => c === ACCENT_PRESETS.blue[scheme]), 'toolbar takes the preset');
+      await waitFor(() => accentOf(settingsTab.webContents!).then((c) => c === ACCENT_PRESETS.blue[scheme]), 'settings page takes the preset');
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, accent: '#ff8800' } }));
+      const custom = accentColours('#ff8800', scheme).accent;
+      await waitFor(() => accentOf(window.chrome.webContents).then((c) => c === custom), `custom colour adapted to the ${scheme} scheme (${custom})`);
+      const frameBefore = await chromeCss(window, `getComputedStyle(document.querySelector('.bars')).backgroundColor`);
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, tintFrame: true } }));
+      await waitFor(() => chromeCss(window, `document.documentElement.dataset.tint`).then((v) => v === 'true'), 'tint flag');
+      equal(await settingsTab.webContents!.executeJavaScript(`document.documentElement.dataset.tint`), 'false', 'the content of internal pages is not tinted');
+      await waitFor(() => settingsTab.webContents!.executeJavaScript(`[...document.querySelectorAll('input.toggle')].some((i) => i.checked && i.closest('.setting')?.textContent.includes('einfärben') || i.checked && i.closest('.setting')?.textContent.includes('Tint'))`), 'settings page shows the tint switch on');
+      const frameAfter = await chromeCss(window, `getComputedStyle(document.querySelector('.bars')).backgroundColor`);
+      assert(frameAfter !== frameBefore, `frame colour changes when tinted (${frameBefore} → ${frameAfter})`);
+      await screenshot(settingsTab, 'appearance-settings');
+      // For human review: the tinted toolbar with the custom colour.
+      const bar = await window.chrome.webContents.capturePage().catch(() => null);
+      if (bar && !bar.isEmpty()) writeFileSync(join(outDir, 'appearance-toolbar.png'), bar.toPNG());
+      // Values that are neither a preset nor #rrggbb never reach the CSS.
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, accent: 'red;}body{display:none' } }));
+      equal(services.settings.get().appearance.accent, 'green', 'invalid accent falls back to the default');
+    } finally {
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, accent: 'green', tintFrame: false } }));
+      closeExtraTabs();
+    }
+  });
+
+  await test('page colours: forced dark mode darkens the page and frames of other sites, follows navigation, a site can keep its own colours', async () => {
+    const window = win();
+    const tab = await openTab(site('/light.html'));
+    const bright = async (label: string) => {
+      await waitFor(async () => (await brightness(tab, 0.25, 0.5)) > 200 && (await brightness(tab, 0.75, 0.5)) > 200, `${label}: page and frame light`);
+    };
+    const dark = async (label: string) => {
+      try {
+        await waitFor(async () => (await brightness(tab, 0.25, 0.5)) < 80 && (await brightness(tab, 0.75, 0.5)) < 80, `${label}: page and frame dark`);
+      } catch (error) {
+        throw new Error(`${(error as Error).message} (page ${await brightness(tab, 0.25, 0.5)}, frame ${await brightness(tab, 0.75, 0.5)}, state ${tab.toState().pageColors})`);
+      }
+    };
+    const addressButton = () => chromeCss(window, `(() => { const b = document.querySelector('.page-colors-btn'); return b ? b.getAttribute('aria-pressed') : 'none'; })()`);
+    try {
+      await waitFor(() => tab.webContents!.mainFrame.frames[0]?.url.includes('/light-frame.html'), 'frame loaded');
+      const main = tab.webContents!.mainFrame;
+      assert(main.frames[0]!.osProcessId !== main.osProcessId, 'the frame of the other site runs in its own process (the hard case)');
+      await bright('setting off');
+      equal(tab.toState().pageColors, null, 'no page colour state while off');
+      equal(await addressButton(), 'none', 'no address bar button while off');
+
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, forceDarkPages: true } }));
+      await dark('setting on, open tab');
+      equal(tab.toState().pageColors, 'dark', 'tab state');
+      await waitFor(() => addressButton().then((v) => v === 'true'), 'address bar button shows dark');
+      await screenshot(tab, 'page-colours-dark');
+
+      // A reload, a new document of the same site and a page of another site stay dark.
+      tab.reload();
+      await settle(tab);
+      await dark('after reload');
+      await navigate(tab, fixtures.url('media', '/light-frame.html'));
+      await waitFor(async () => (await brightness(tab, 0.5, 0.5)) < 80, 'other site after navigation is dark');
+      await navigate(tab, site('/light.html'));
+      await waitFor(() => tab.webContents!.mainFrame.frames[0]?.url.includes('/light-frame.html'), 'frame loaded again');
+      await dark('back on the first site');
+
+      // The address bar button switches this site to its own colours; it is stored per site.
+      await window.chrome.webContents.executeJavaScript(`document.querySelector('.page-colors-btn').click()`);
+      await bright('site excluded');
+      equal(services.siteSettings.get(new URL(site('/')).hostname).darkMode, false, 'exception stored');
+      await waitFor(() => addressButton().then((v) => v === 'false'), 'address bar button shows own colours');
+      tab.reload();
+      await settle(tab);
+      await bright('excluded site after reload');
+      const other = await openTab(fixtures.url('media', '/light-frame.html'));
+      await waitFor(async () => (await brightness(other, 0.5, 0.5)) < 80, 'other sites stay dark');
+      window.closeTab(other);
+      equal(services.siteSettings.get(new URL(fixtures.url('media', '/')).hostname).darkMode, undefined, 'the other site has no exception');
+      window.activateTab(tab);
+      // The toolbar must show this tab again before its button is used.
+      await waitFor(() => addressButton().then((v) => v === 'false'), 'toolbar shows the excluded site again');
+      await window.chrome.webContents.executeJavaScript(`document.querySelector('.page-colors-btn').click()`);
+      await dark('exception removed');
+      equal(services.siteSettings.get(new URL(site('/')).hostname).darkMode, undefined, 'exception removed from the store');
+
+      // Off again: the protocol session is closed, the page shows its own colours.
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, forceDarkPages: false } }));
+      await bright('setting off again');
+      equal(tab.webContents!.debugger.isAttached(), false, 'no protocol session left behind');
+    } finally {
+      patchSettings((s) => ({ ...s, appearance: { ...s.appearance, forceDarkPages: false } }));
+      services.siteSettings.remove(new URL(site('/')).hostname);
+      closeExtraTabs();
+    }
+  });
+
+  await test('mouse gestures: back, forward, new tab, close tab; the page sees no context menu; a plain right-click still opens it', async () => {
+    const window = win();
+    const popup = Menu.prototype.popup;
+    let menus = 0;
+    // Test harness only: count context menus instead of showing native menus on the desktop.
+    Menu.prototype.popup = function () {
+      menus += 1;
+    };
+    try {
+      const tab = await openTab(site('/'));
+      await navigate(tab, site('/second.html'));
+      const { width, height } = tab.view!.getBounds();
+      const [cx, cy] = [Math.round(width / 2), Math.round(height / 2)];
+
+      await drawGesture(tab, [[cx, cy], [cx - 120, cy]]);
+      await waitFor(() => tab.url === site('/') && !tab.loading, 'left: back');
+      await drawGesture(tab, [[cx, cy], [cx + 120, cy]]);
+      await waitFor(() => tab.url === site('/second.html') && !tab.loading, 'right: forward');
+      // Counts what the page itself sees from here on (back and forward loaded new documents).
+      await js(tab, `window.cm = 0; addEventListener('contextmenu', () => window.cm++)`);
+
+      const before = window.tabs.length;
+      await drawGesture(tab, [[cx, cy - 60], [cx, cy + 60]]);
+      await waitFor(() => window.tabs.length === before + 1, 'down: new tab');
+      const opened = window.activeTab!;
+      await settle(opened);
+      equal(opened.kind, 'internal', 'the new tab shows the new-tab page');
+      // Gestures work on internal pages too.
+      await drawGesture(opened, [[cx, cy - 60], [cx, cy + 60], [cx + 120, cy + 60]]);
+      await waitFor(() => window.tabs.length === before && !window.tabs.includes(opened), 'down-right: tab closed');
+      equal(menus, 0, 'no context menu after any gesture');
+      equal(await js<number>(tab, 'window.cm'), 0, 'the page saw no contextmenu event either');
+
+      // A movement below the stroke length is a plain right-click.
+      window.activateTab(tab);
+      await drawGesture(tab, [[cx, cy], [cx + 10, cy + 5]]);
+      await waitFor(() => menus === 1, 'plain right-click opens the context menu');
+      equal(await js<number>(tab, 'window.cm'), 1, 'and the page sees it as usual');
+      equal(tab.url, site('/second.html'), 'and does nothing else');
+
+      // Switched off: a drag is an ordinary right-click.
+      patchSettings((s) => ({ ...s, mouse: { gestures: false } }));
+      await drawGesture(tab, [[cx, cy], [cx - 120, cy]]);
+      await waitFor(() => menus === 2, 'context menu when gestures are off');
+      equal(tab.url, site('/second.html'), 'no navigation when gestures are off');
+    } finally {
+      Menu.prototype.popup = popup;
+      patchSettings((s) => ({ ...s, mouse: { gestures: true } }));
+      closeExtraTabs();
+    }
   });
 }
 

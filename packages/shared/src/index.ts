@@ -7,3 +7,5 @@ export * from './types.js';
 export * from './shortcuts.js';
 export * from './i18n.js';
 export * from './bookmarks-html.js';
+export * from './appearance.js';
+export * from './gestures.js';

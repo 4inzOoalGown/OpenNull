@@ -22,6 +22,8 @@ export const CHROME_STRINGS: Dictionary = {
   'address.bookmark': ['Lesezeichen hinzufügen', 'Add bookmark'],
   'address.bookmarked': ['Lesezeichen entfernen', 'Remove bookmark'],
   'address.zoomReset': ['Zoom zurücksetzen', 'Reset zoom'],
+  'address.pageOwnColors': ['Dunkelmodus erzwungen – klicken, um diese Webseite in ihren eigenen Farben zu zeigen', 'Dark mode forced – click to show this site in its own colours'],
+  'address.pageDark': ['Diese Webseite zeigt ihre eigenen Farben – klicken, um sie dunkel zu zeigen', 'This site shows its own colours – click to show it dark'],
   'suggest.search': ['Suche', 'Search'],
   'suggest.history': ['Verlauf', 'History'],
   'suggest.bookmark': ['Lesezeichen', 'Bookmark'],

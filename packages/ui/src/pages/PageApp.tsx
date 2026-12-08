@@ -2,6 +2,7 @@ import { useEffect } from 'react';
 import { BRANDING } from '@browser/shared';
 import { useSettings } from '../api.js';
 import { LanguageProvider, useT } from '../i18n.js';
+import { useAppearance } from '../theme.js';
 import { InterstitialPage } from './Interstitial.js';
 import { BookmarksPage, DownloadsPage, HistoryPage, TasksPage } from './Library.js';
 import { NewTabPage } from './NewTab.js';
@@ -44,6 +45,7 @@ function Router() {
 
 export function PageApp() {
   const [settings] = useSettings();
+  useAppearance(settings, 'page');
   return (
     <LanguageProvider settings={settings}>
       <Router />

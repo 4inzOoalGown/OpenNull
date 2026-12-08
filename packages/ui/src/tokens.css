@@ -43,9 +43,10 @@
   --c-text: #1b1b1f;
   --c-text-muted: #5d5d68;
   --c-text-faint: #8a8a96;
-  --c-accent: #12824c;
-  --c-accent-text: #ffffff;
-  --c-accent-soft: rgba(18, 130, 76, 0.12);
+  /* accent: chosen in the settings (theme.ts sets --accent-light/-dark), green by default */
+  --c-accent: var(--accent-light, #12824c);
+  --c-accent-text: var(--on-accent-light, #ffffff);
+  --c-accent-soft: color-mix(in srgb, var(--c-accent) 12%, transparent);
   --c-warning: #a35a00;
   --c-warning-soft: rgba(196, 122, 0, 0.14);
   --c-danger: #c02626;
@@ -70,9 +71,9 @@
     --c-text: #f2f2f4;
     --c-text-muted: #b4b4bf;
     --c-text-faint: #85858f;
-    --c-accent: #2fc27a;
-    --c-accent-text: #06210f;
-    --c-accent-soft: rgba(47, 194, 122, 0.16);
+    --c-accent: var(--accent-dark, #2fc27a);
+    --c-accent-text: var(--on-accent-dark, #06210f);
+    --c-accent-soft: color-mix(in srgb, var(--c-accent) 16%, transparent);
     --c-warning: #f0a53a;
     --c-warning-soft: rgba(240, 165, 58, 0.16);
     --c-danger: #ff6b6b;
@@ -81,6 +82,18 @@
     --shadow-popup: 0 10px 32px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.4);
     --g-grey: #9a9aa6; --g-blue: #6aa8ff; --g-red: #ff7b7b; --g-yellow: #e2b93b;
     --g-green: #4fd08e; --g-pink: #f07cc0; --g-purple: #b193ff; --g-cyan: #4cc9dd;
+  }
+}
+
+/* "Tint the frame": tab strip and toolbar take on a little of the accent colour. */
+:root[data-tint='true'] {
+  --c-frame: color-mix(in srgb, var(--c-accent) 20%, #e7e7eb);
+  --c-surface: color-mix(in srgb, var(--c-accent) 7%, #f7f7f9);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-tint='true'] {
+    --c-frame: color-mix(in srgb, var(--c-accent) 16%, #1c1c1f);
+    --c-surface: color-mix(in srgb, var(--c-accent) 7%, #26262a);
   }
 }
 

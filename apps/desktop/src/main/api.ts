@@ -149,6 +149,7 @@ export const API_HANDLERS: { [M in ApiMethod]: HandlerDef<M> } = {
       if (a.value === null) delete current[a.key];
       else current[a.key] = a.value;
       ctx.services.siteSettings.set(a.host, current);
+      if (a.key === 'darkMode') ctx.services.windows.refreshPageColors(a.host);
       if (a.reloadTabId !== undefined) ctx.window.tabs.find((t) => t.id === a.reloadTabId)?.reload();
     },
   },
@@ -310,7 +311,14 @@ export const API_HANDLERS: { [M in ApiMethod]: HandlerDef<M> } = {
     },
   },
   'siteSettings.list': { scopes: PAGE, arg: none, run: (_a, { services }) => services.siteSettings.list() },
-  'siteSettings.remove': { scopes: PAGE, arg: hostValidator, run: (a, { services }) => services.siteSettings.remove(a) },
+  'siteSettings.remove': {
+    scopes: PAGE,
+    arg: hostValidator,
+    run: (a, { services }) => {
+      services.siteSettings.remove(a);
+      services.windows.refreshPageColors(a);
+    },
+  },
   'siteData.clear': { scopes: PAGE, arg: v.object({ cookies: v.boolean(), cache: v.boolean(), storage: v.boolean() }), run: (a, { services }) => services.sessions.clearWebData(a) },
   'siteData.cookieHosts': {
     scopes: PAGE,

@@ -52,6 +52,8 @@ export const MENU_STRINGS = {
   'menu.openLinkWindow': ['Link in neuem Fenster öffnen', 'Open link in new window'],
   'menu.openLinkPrivate': ['Link in privatem Fenster öffnen', 'Open link in private window'],
   'menu.copyLink': ['Linkadresse kopieren', 'Copy link address'],
+  'menu.pageOwnColors': ['Webseite in eigenen Farben zeigen', 'Show site in its own colours'],
+  'menu.pageDark': ['Webseite dunkel zeigen', 'Show site dark'],
   'menu.openImageTab': ['Bild in neuem Tab öffnen', 'Open image in new tab'],
   'menu.saveImage': ['Bild speichern unter…', 'Save image as…'],
   'menu.copyImage': ['Bild kopieren', 'Copy image'],

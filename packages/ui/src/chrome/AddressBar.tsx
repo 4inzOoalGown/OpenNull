@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { displayUrl, type Suggestion, type TabState } from '@browser/shared';
+import { displayUrl, hostnameOf, type Suggestion, type TabState } from '@browser/shared';
 import { call, useEvent } from '../api.js';
 import { Icon, type IconName } from '../icons.js';
 import { useT } from '../i18n.js';
@@ -121,6 +121,21 @@ export function AddressBar({ tab, bookmarked, onToggleBookmark, suggestions, set
         {tab && tab.zoomPercent !== 100 && (
           <button className="zoom-chip num" title={t('address.zoomReset')} onClick={() => void call('tabs.command', { tabId: tab.id, command: 'zoom-reset' })}>
             {tab.zoomPercent} %
+          </button>
+        )}
+        {tab?.pageColors && (
+          // Forced dark mode is on: one click shows this site in its own colours again (and back).
+          <button
+            className="icon-btn small page-colors-btn"
+            style={{ width: 26, height: 26 }}
+            title={tab.pageColors === 'dark' ? t('address.pageOwnColors') : t('address.pageDark')}
+            aria-pressed={tab.pageColors === 'dark'}
+            onClick={() => {
+              const host = hostnameOf(tab.url);
+              if (host) void call('site.setSetting', { host, key: 'darkMode', value: tab.pageColors === 'dark' ? false : null });
+            }}
+          >
+            <Icon name={tab.pageColors === 'dark' ? 'moon' : 'sun'} size={15} />
           </button>
         )}
         {showStar && (

@@ -46,3 +46,14 @@ body { overflow-y: auto; }
 .log { max-height: 420px; overflow: auto; }
 .dl-item { display: flex; flex-direction: column; gap: 4px; padding: var(--space-3) var(--space-4); }
 .dl-item + .dl-item { border-top: 1px solid var(--c-border); }
+
+/* appearance settings */
+.swatches { display: flex; flex: none; gap: 6px; }
+.swatch { width: 24px; height: 24px; padding: 0; border: 2px solid var(--c-surface-raised); border-radius: 50%; box-shadow: 0 0 0 1px var(--c-border-strong); cursor: pointer; position: relative; overflow: hidden; }
+.swatch[aria-checked='true'], .swatch.selected { box-shadow: 0 0 0 2px var(--c-text); }
+.swatch:focus-visible, .swatch.custom:focus-within { outline: 2px solid var(--c-focus); outline-offset: 2px; }
+.swatch.custom { background: conic-gradient(#e33, #ec3, #3c5, #3ce, #35e, #c3e, #e33); }
+.swatch.custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; border: 0; padding: 0; }
+.card > .setting + .list-row { border-top: 1px solid var(--c-border); }
+.gesture-list { flex-wrap: wrap; gap: var(--space-2) var(--space-4); color: var(--c-text-muted); font-size: var(--text-sm); }
+.gesture .mono { color: var(--c-text); }

@@ -73,6 +73,12 @@ function sitePages(port: number): Record<string, string> {
   return {
     '/': page('Fixture Home', '<h1 id="h">Hello from fixture</h1><a id="l" href="/second.html">second</a>'),
     '/second.html': page('Second', '<p>second page</p>'),
+    // Plain light page with a light frame of another site (own renderer process) on the right half.
+    '/light.html': page(
+      'Light',
+      `<p>light page</p><iframe id="f" src="${u('media', '/light-frame.html')}" style="position:fixed;left:50%;top:0;width:50%;height:100%;border:0"></iframe>`,
+      '<style>html,body{margin:0;background:#fff;color:#000;height:100%}</style>',
+    ),
     '/ads.html': page(
       'Ads',
       `
@@ -285,6 +291,7 @@ export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixt
     if (host === 'media') {
       if (url.pathname === '/silence.wav') return send(200, 'audio/wav', silentWav());
       if (url.pathname === '/media.html') return send(200, 'text/html; charset=utf-8', pages['/media.html']!);
+      if (url.pathname === '/light-frame.html') return send(200, 'text/html; charset=utf-8', page('Light frame', '<p>frame</p>', '<style>html,body{margin:0;background:#fff;height:100%}</style>'));
       if (url.pathname === '/embed-site.html') return send(200, 'text/html; charset=utf-8', page('Embeds site', `<iframe id="player" src="http://site.localhost:${port}/media.html" width="300" height="100" allow="autoplay"></iframe>`));
       return send(404, 'text/plain', 'not found');
     }

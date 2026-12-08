@@ -3,6 +3,7 @@ import { BOOKMARK_BAR_ID, type BookmarkNode, type DownloadEntry, type AuthReques
 import { call, useEvent, useSettings } from '../api.js';
 import { Icon } from '../icons.js';
 import { LanguageProvider, useT } from '../i18n.js';
+import { useAppearance } from '../theme.js';
 import { AddressBar } from './AddressBar.js';
 import { DownloadsPopup, GroupPopup, ShieldPopup } from './Popups.js';
 import { TabStrip } from './TabStrip.js';
@@ -261,6 +262,7 @@ function Chrome() {
 
 export function ChromeApp() {
   const [settings] = useSettings();
+  useAppearance(settings, 'toolbar');
   return (
     <LanguageProvider settings={settings}>
       <Chrome />

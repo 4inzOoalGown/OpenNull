@@ -8,6 +8,8 @@ export const emptyCounts = (): BlockCounts => ({ ads: 0, trackers: 0, popups: 0,
 
 export type ConnectionState = 'secure' | 'insecure' | 'internal' | 'local' | 'none';
 
+export type PageColors = 'dark' | 'own' | null;
+
 export interface TabState {
   id: number;
   url: string;
@@ -26,6 +28,8 @@ export interface TabState {
   interstitial: boolean;
   zoomPercent: number;
   connection: ConnectionState;
+  /** Forced dark mode: 'dark' applied, 'own' excluded for this site, null not in use or not a web page. */
+  pageColors: PageColors;
   blocked: BlockCounts;
 }
 

@@ -58,14 +58,14 @@ Dieser Abschnitt gilt **nur für den Branch `v0.2.0-dev`**, nicht für die verö
 Arbeitsstand: Die Paketversion lautet weiterhin 0.1.0, es gibt daraus weder Installer noch portable Version, und er ist
 nicht als Vorabversion veröffentlicht.
 
-Geprüft am 8. Dezember 2026 auf Windows 11 x64 (Electron 45.6.1):
+Geprüft am 9. Dezember 2026 auf Windows 11 x64 (Electron 45.6.1):
 
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` | ohne Fehler |
-| `npm test` (Unit-, Integrations- und Sicherheitstests) | 166 von 166 bestanden |
+| `npm test` (Unit-, Integrations- und Sicherheitstests) | 195 von 195 bestanden |
 | `npm run build` | erfolgreich |
-| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 66 von 66 bestanden |
+| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 70 von 70 bestanden |
 | Paketierung (`npm run dist`), signierte Pakete, Updates | nicht geprüft / nicht vorhanden |
 
 Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG_REPORT.md](docs/BUG_REPORT.md)):
@@ -83,6 +83,15 @@ Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG
 - **YouTube:** eigenes Kompatibilitätsmodul. Die Startverzögerung von 4,6 bis 12,8 s aus dem 0.1.0-Bericht war grösstenteils
   ein Messfehler; der Vergleich (nicht angemeldet, ein Tag, Zwischenstand) steht in
   [docs/YOUTUBE_TEST_REPORT.md](docs/YOUTUBE_TEST_REPORT.md). Dauerhafte Werbefreiheit wird nicht behauptet.
+- **Aussehen:** acht Akzentfarben oder eine eigene Farbe (wird für helles und dunkles Schema automatisch lesbar gemacht),
+  auf Wunsch eingefärbte Tab- und Symbolleiste.
+- **Webseiten dunkel darstellen:** Chromiums automatischer Dunkelmodus, pro Tab über dessen eigene DevTools-Schnittstelle
+  geschaltet, auch für eingebettete Inhalte anderer Webseiten. Sieht eine Seite falsch aus, schaltet das Mond-Symbol in der
+  Adressleiste (oder das Kontextmenü) diese Webseite auf ihre eigenen Farben zurück. Geprüft mit E2E-Tests auf lokalen
+  Testseiten (Pixelvergleich); wie gut Chromiums Algorithmus auf einzelnen echten Webseiten aussieht, ist nicht geprüft.
+- **Mausgesten:** rechte Maustaste halten und ziehen: ← zurück, → vorwärts, ↓ neuer Tab, ↓→ Tab schliessen, ↑↓ neu laden.
+  Ein normaler Rechtsklick öffnet weiterhin das Kontextmenü. Abschaltbar unter Einstellungen → Aussehen. Nur unter Windows
+  getestet; unter Linux und macOS öffnet Chromium das Kontextmenü schon beim Drücken der Taste.
 
 ## Installation
 

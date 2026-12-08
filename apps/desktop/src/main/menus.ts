@@ -1,6 +1,6 @@
 import { app, clipboard, dialog, Menu, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron';
 import { writeFile } from 'node:fs/promises';
-import { BRANDING, GROUP_COLORS, MENU_STRINGS, internalUrl, isHttpUrl, resolveLanguage, resolveSearchEngine, translate } from '@browser/shared';
+import { BRANDING, GROUP_COLORS, MENU_STRINGS, hostnameOf, internalUrl, isHttpUrl, resolveLanguage, resolveSearchEngine, translate } from '@browser/shared';
 import { isSavableResourceUrl } from '@browser/security-engine';
 import type { BrowserWindowController } from './browser-window.js';
 import type { Services } from './services.js';
@@ -80,6 +80,25 @@ export function showPageContextMenu(services: Services, tab: Tab, params: Contex
       { label: t('menu.forward'), enabled: wc.navigationHistory.canGoForward(), click: () => tab.goForward() },
       { label: t('menu.reload'), click: () => tab.reload() },
       { type: 'separator' },
+    );
+    const colors = tab.pageColorsFor(tab.url);
+    const host = hostnameOf(tab.url);
+    if (colors && host) {
+      items.push(
+        {
+          label: colors === 'dark' ? t('menu.pageOwnColors') : t('menu.pageDark'),
+          click: () => {
+            const current = { ...services.siteSettings.get(host) };
+            if (colors === 'dark') current.darkMode = false;
+            else delete current.darkMode;
+            services.siteSettings.set(host, current);
+            services.windows.refreshPageColors(host);
+          },
+        },
+        { type: 'separator' },
+      );
+    }
+    items.push(
       { label: t('menu.print'), click: () => wc.print({}) },
       { label: t('menu.savePdf'), click: () => void savePdf(services, tab) },
       { type: 'separator' },

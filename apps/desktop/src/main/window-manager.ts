@@ -1,6 +1,6 @@
 import { app, nativeTheme, screen, type Input, type Rectangle, type WebContents } from 'electron';
 import {
-  BRANDING, CHROME_HOST, INTERNAL_PAGES, IPC_EVENT_CHANNEL, isAllowedSessionUrl, isHttpUrl, matchShortcut, safeParseUrl,
+  BRANDING, CHROME_HOST, INTERNAL_PAGES, IPC_EVENT_CHANNEL, hostnameOf, isAllowedSessionUrl, isHttpUrl, matchShortcut, safeParseUrl,
   type BrowserEventName, type BrowserEvents, type TabGroup,
 } from '@browser/shared';
 import { BrowserWindowController, type WindowInit } from './browser-window.js';
@@ -174,6 +174,13 @@ export class WindowManager {
   onWebPreferencesChanged(): void {
     this.webPrefsGeneration += 1;
     for (const window of this.windows) window.activeTab?.refreshStalePreferences();
+  }
+
+  /** Re-evaluates forced dark mode, for all tabs or for the tabs showing `host`. */
+  refreshPageColors(host?: string): void {
+    for (const window of this.windows) {
+      for (const tab of window.tabs) if (host === undefined || hostnameOf(tab.url) === host) tab.refreshPageColors();
+    }
   }
 
   applyTheme(): void {
