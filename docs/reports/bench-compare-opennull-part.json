@@ -1,41 +1,41 @@
 ﻿{
-    "date":  "2026-12-08T01:30:03",
+    "date":  "2026-12-08T01:57:11",
     "machine":  "AMD Ryzen 7 7800X3D 8-Core Processor, 47 GB RAM, Microsoft Windows 11 Pro",
     "method":  "Fresh temporary profile per browser. Startup: time from process creation until the main window handle exists, 5 warm starts. Memory: sum of private bytes of all processes of the instance 30 s after launching with N identical Wikipedia URLs.",
     "browser":  {
                     "version":  "0.1.0.0",
                     "startupMsRuns":  [
-                                          452,
-                                          467,
-                                          442,
-                                          544,
-                                          412
+                                          483,
+                                          496,
+                                          478,
+                                          446,
+                                          439
                                       ],
-                    "startupMsMedian":  452,
+                    "startupMsMedian":  478,
                     "memory":  [
                                    {
                                        "tabs":  1,
-                                       "processes":  6,
-                                       "privateMB":  384,
-                                       "workingSetMB":  635
+                                       "processes":  5,
+                                       "privateMB":  353,
+                                       "workingSetMB":  546
                                    },
                                    {
                                        "tabs":  5,
-                                       "processes":  11,
-                                       "privateMB":  674,
-                                       "workingSetMB":  1227
+                                       "processes":  9,
+                                       "privateMB":  598,
+                                       "workingSetMB":  1031
                                    },
                                    {
                                        "tabs":  10,
-                                       "processes":  16,
-                                       "privateMB":  1102,
-                                       "workingSetMB":  1936
+                                       "processes":  14,
+                                       "privateMB":  1083,
+                                       "workingSetMB":  1793
                                    },
                                    {
                                        "tabs":  20,
-                                       "processes":  26,
-                                       "privateMB":  2036,
-                                       "workingSetMB":  3448
+                                       "processes":  24,
+                                       "privateMB":  1952,
+                                       "workingSetMB":  3224
                                    }
                                ]
                 },

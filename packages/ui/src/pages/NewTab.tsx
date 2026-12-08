@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
-import { BRANDING, internalUrl, type StatsSnapshot } from '@browser/shared';
-import { call, useQuery } from '../api.js';
+import { BRANDING, internalUrl, type AdblockStatus, type StatsSnapshot } from '@browser/shared';
+import { call, useEvent, useQuery } from '../api.js';
 import { Icon } from '../icons.js';
 import { formatNumber, useLanguage, useT } from '../i18n.js';
 
@@ -11,10 +11,13 @@ export function NewTabPage() {
   const [stats, setStats] = useState<StatsSnapshot | null>(null);
   const context = useQuery('page.context', null).data;
   const top = useQuery('history.top', 8).data ?? [];
-  const status = useQuery('adblock.status', null).data;
+  const [status, setStatus] = useState<AdblockStatus | null>(null);
+  // The notice below must disappear by itself as soon as the filters are ready.
+  useEvent('adblock-status', setStatus);
   useEffect(() => {
     document.title = t('newtab.title');
     void call('stats.get', null).then(setStats);
+    void call('adblock.status', null).then(setStatus);
   }, []);
   const hostOf = (url: string) => {
     try {

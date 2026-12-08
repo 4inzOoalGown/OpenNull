@@ -64,6 +64,10 @@ Stand nach Version 0.1.0. Reihenfolge innerhalb der Abschnitte nach Priorität.
 
 ## Bekannte Fehler und Schwächen
 
+- **Verworfene Videobilder.** In der CPU-Messung meldete der Player 588 von 1934 Bildern als verworfen (720p).
+  Ursache nicht untersucht (verdecktes Fenster während der Messung, Bildwiederholrate, Hardware-Dekodierung?).
+  Vor einer Veröffentlichung mit sichtbarem Fenster und im Vergleich zu Edge nachmessen.
+
 - Zurück-Schaltfläche führt nach dem Wechsel von einer internen Seite auf eine Webseite nicht zur internen Seite zurück
   (jede Art hat ihre eigene Ansicht).
 - Nicht bestätigte ausführbare Downloads werden beim Beenden gelöscht, der Listeneintrag bleibt als «unterbrochen» stehen.

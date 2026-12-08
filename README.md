@@ -4,7 +4,7 @@ Ein eigenständiger Desktop-Webbrowser auf Chromium-Basis mit fest eingebauter W
 Es ist keine Erweiterung nötig, der Schutz ist ab dem ersten Start aktiv.
 
 > **Stand: 0.1.0 (erster funktionsfähiger Entwicklungsstand, 8. Dezember 2026).**
-> Der Browser startet, zeigt Webseiten an, blockiert nachweislich Werbung und Pop-ups und besteht 132 automatisierte Tests.
+> Der Browser startet, zeigt Webseiten an, blockiert nachweislich Werbung und Pop-ups und besteht 133 automatisierte Tests.
 > Er ist **noch nicht für den produktiven Alltagseinsatz freigegeben**: Die Pakete sind nicht signiert und es gibt kein
 > automatisches Sicherheitsupdate. Die bekannten Einschränkungen stehen unten und in [docs/TEST_REPORT.md](docs/TEST_REPORT.md).
 
@@ -54,7 +54,7 @@ npm ci
 npm start            # baut alles und startet den Browser
 npm run typecheck    # TypeScript im Strict Mode
 npm test             # 98 Unit-, Integrations- und Sicherheitstests
-npm run test:e2e     # 34 End-to-End-Tests im echten Browser gegen lokale Testseiten
+npm run test:e2e     # 35 End-to-End-Tests im echten Browser gegen lokale Testseiten
 npm run test:live    # Kompatibilitätslauf gegen öffentliche Webseiten und YouTube (benötigt Internet)
 npm run dist         # Windows-Installer und portable Version
 ```

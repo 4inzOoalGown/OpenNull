@@ -33,7 +33,7 @@ Wo etwas nicht gemessen oder nicht bestanden wurde, steht es ausdrücklich da.
 | `tests/integration/filters.test.ts` | 25 | Engine-Adapter, Listenprüfung, Download-Grenzen, Rollback, Kompilierung und Cache |
 | `tests/security/policies.test.ts` | 20 | Navigationsregeln, HTTPS-Bevorzugung, Dateinamen und Pfade, Pop-ups, Berechtigungen, ähnliche Adressen |
 
-Die Tests fanden zwei echte Fehler, die vor diesem Stand behoben wurden: Die Berechtigungszuordnung behandelte
+Diese Tests fanden zwei echte Fehler, die vor diesem Stand behoben wurden: Die Berechtigungszuordnung behandelte
 den Namen `__proto__` als bekannte Berechtigung (Prototyp-Falle, an fünf Stellen korrigiert), und `.bin` galt
 fälschlich als ausführbare Endung.
 
@@ -42,6 +42,10 @@ fälschlich als ausführbare Endung.
 Der Testlauf startet den echten Browser mit temporärem Profil und steuert ihn gegen lokale Testseiten
 (`*.localhost`). Die Filterlisten des Tests enthalten Regeln für diese Seiten; nur die Scriptlet-Bibliothek wird aus
 dem Netz geladen.
+
+Auch diese Tests deckten Fehler auf, die behoben sind: Ausführbare Downloads liessen sich über «Pause» nicht
+zuverlässig zurückhalten (jetzt neutraler Dateiname bis zur Bestätigung); bei der Sitzungswiederherstellung wurde
+der erste Tab immer mitgeladen; Warnseiten wurden durch Chromiums eigene Fehlerseite verdrängt.
 
 | Bereich | Geprüft |
 | --- | --- |
@@ -167,8 +171,8 @@ geprüft, nicht an einem echten Video.
 | Frischer `git clone` in kurzem Pfad, `npm ci` | 6 s, 348 Pakete |
 | Typprüfung und 98 Tests im Klon | bestanden |
 | Produktions-Build | 0,4 s |
-| `OpenNull-0.1.0-x64-setup.exe` | 116,2 MB, SHA-256 `0173f284d02ce2a809fcd23d5581699cd5a4c07a2182f11ca91c46f1ccb21787` |
-| `OpenNull-0.1.0-x64-portable.exe` | 105,7 MB, SHA-256 `52aff973850cafe526dfc260985dff11a35cd861dcecbb39287d82c22b4ebc3c` |
+| `OpenNull-0.1.0-x64-setup.exe` | 116,2 MB, SHA-256 `0048b04a5ce170fc22239fc3d609e5333047d59267587f9d5613e2b9291d0db6` |
+| `OpenNull-0.1.0-x64-portable.exe` | 105,7 MB, SHA-256 `0c0aede6d4fb3152c0e7c5cc0e5c7c974389b9d83fbc7173b79a72e3510f1b71` |
 | Electron Fuses | angewendet |
 | Signierung | **keine** |
 | Gepacktes Programm starten | Fenster «Neuer Tab – OpenNull», Datenbank angelegt, 12 Listen geladen, 3 Engines kompiliert, sauberes Beenden |

@@ -20,7 +20,7 @@ Erster funktionsfähiger Stand.
 - Schutz-Kontrollzentrum, Schild-Menü pro Webseite, Einstellungen mit 18 Bereichen, Taskmanager.
 - Oberfläche in Deutsch und Englisch, helles und dunkles Farbschema, Design-Tokens.
 - Windows-Installer und portable Version (unsigniert).
-- 98 Unit-, Integrations- und Sicherheitstests, 34 End-to-End-Tests, Live-Kompatibilitätslauf, Benchmarks.
+- 98 Unit-, Integrations- und Sicherheitstests, 35 End-to-End-Tests, Live-Kompatibilitätslauf, Benchmarks.
 
 ### Bekannte Einschränkungen
 

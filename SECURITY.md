@@ -59,7 +59,7 @@ Electron folgt Chromium mit einer neuen Hauptversion etwa alle acht Wochen und l
 Vorgehen für jede neue Electron-Patchversion der genutzten Hauptlinie:
 
 1. `apps/desktop/package.json`: `electron` anheben, `npm install`.
-2. `npm run test:all` (Typprüfung, 98 Tests, 34 End-to-End-Tests).
+2. `npm run test:all` (Typprüfung, 98 Tests, 35 End-to-End-Tests).
 3. `npm run test:live` und Ergebnis mit dem letzten Bericht vergleichen.
 4. `npm audit` prüfen; Meldungen zu ausgeliefertem Code blockieren das Release.
 5. Version anheben, `CHANGELOG.md` ergänzen, `npm run dist`, Prüfsummen veröffentlichen.

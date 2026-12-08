@@ -72,10 +72,13 @@ if ours and edge and ours.get('browser') and edge.get('edge'):
         'Methode: Startzeit = Zeit vom Erzeugen des Prozesses bis das Hauptfenster existiert. Speicher = Summe der privaten Bytes aller',
         'Prozesse der Instanz, 30 Sekunden nach dem Start mit N identischen Wikipedia-Artikeln.',
         '',
-        '**Einordnung.** Edge startet schneller: Es profitiert von vorgeladenen Systemkomponenten, OpenNull lädt beim Start',
-        'zusätzlich drei Filter-Engines (darunter 20 MB Sicherheitslisten). Beim Speicher liegt OpenNull mit einem Tab höher',
-        '(Engines im Hauptprozess), der Zuwachs pro Tab ist der direkte Vergleichswert. Wikipedia enthält keine Werbung;',
-        'der Vergleich misst also den Browser selbst, nicht die Ersparnis durch Werbeblockierung.',
+        '**Einordnung.** ' + (
+            f"Edge startet schneller ({e['startupMsMedian']} gegen {o['startupMsMedian']} ms). " if e['startupMsMedian'] < o['startupMsMedian']
+            else f"OpenNull startet schneller ({o['startupMsMedian']} gegen {e['startupMsMedian']} ms). ")
+        + 'OpenNull lädt beim Start drei Filter-Engines in den Hauptprozess (zusammen rund 30 MB auf der Festplatte).',
+        f"Zuwachs pro zusätzlichem Tab zwischen 1 und 20 Tabs: OpenNull {round((o['memory'][-1]['privateMB'] - o['memory'][0]['privateMB']) / 19)} MB, Edge {round((e['memory'][-1]['privateMB'] - e['memory'][0]['privateMB']) / 19)} MB.",
+        'Wikipedia enthält keine Werbung; der Vergleich misst also die Browser selbst, nicht die Ersparnis durch Werbeblockierung.',
+        'Edge lief dabei mit seinen Standardfunktionen (Seitenleiste, Dienste), OpenNull mit Schutzstufe «Standard».',
         'Jede Konfiguration wurde einmal gemessen; Streuung zwischen Läufen ist nicht erfasst.',
         '',
     ]
