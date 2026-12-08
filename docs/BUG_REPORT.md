@@ -1,10 +1,17 @@
 # Fehlerbericht 0.2.0
 
-Alle Fehler, die bei der Arbeit an 0.2.0 gefunden wurden: aus der Roadmap von 0.1.0, bei der eigenständigen Fehlersuche, bei Messungen und in den eigenen neuen Implementierungen. Sicherheitsfehler stehen zusätzlich mit Bewertung in [SECURITY_REVIEW.md](SECURITY_REVIEW.md).
+Alle Fehler, die bei der Arbeit an 0.2.0 gefunden wurden: aus der Roadmap von 0.1.0, bei der eigenständigen Fehlersuche, bei Messungen und in den eigenen neuen Implementierungen. Die Sicherheitsbewertung (SECURITY_REVIEW.md) ist noch nicht geschrieben.
 
 Schweregrade: **kritisch** (Sicherheitslücke mit Codeausführung, Datenverlust), **hoch** (Schutz wirkt nicht, Absturz, Hänger), **mittel** (Funktion fehlerhaft), **niedrig** (Darstellung, Komfort).
 
-Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung» nennt den Regressionstest; alle aufgeführten Tests laufen bei jedem `npm run test:all` und in der CI.
+Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung» nennt den Regressionstest; alle aufgeführten Tests gehören zu `npm run test:all`. Eine CI ist noch nicht eingerichtet.
+
+## Stand der Nachprüfung (8. Dezember 2026)
+
+- Unit-, Integrations- und Sicherheitstests: 152 von 152 bestanden (letzter Lauf nach allen Änderungen).
+- End-to-End-Tests: die im Text genannten Tests liefen einzeln bzw. als Suite während der Entwicklung erfolgreich; ein **vollständiger Lauf nach den letzten Änderungen steht aus**.
+- **Noch nie ausgeführt** sind die Startmodi `firststart-corrupt-cache`, `firststart-corrupt-baseline` und `firststart-hung-compiler`; `firststart-timeout` wurde nach einer Änderung der Erwartung nicht wiederholt. BUG-014 und BUG-015 gelten deshalb als «Korrektur umgesetzt, Nachprüfung offen».
+- Die zweite vollständige Fehlersuche über die neuen Implementierungen steht aus.
 
 ## Übersicht
 
@@ -28,8 +35,8 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 | BUG-011 | «Beim Beenden löschen» löscht Cookies und Speicher nicht zuverlässig | hoch | ja | behoben |
 | BUG-012 | Schlafende Tabs verlieren ihren Vor-/Zurück-Verlauf | mittel | ja | behoben |
 | BUG-013 | Seitensymbol verschwindet beim Weiternavigieren innerhalb einer Webseite | niedrig | ja | behoben |
-| BUG-014 | Beschädigter Engine-Cache: Schutz bleibt dauerhaft aus | hoch | ja | behoben |
-| BUG-015 | Hängender Filter-Compiler blockiert alle weiteren Aktualisierungen | hoch | ja | behoben |
+| BUG-014 | Beschädigter Engine-Cache: Schutz bleibt dauerhaft aus | hoch | ja | Korrektur umgesetzt, Nachprüfung offen |
+| BUG-015 | Hängender Filter-Compiler blockiert alle weiteren Aktualisierungen | hoch | ja | Korrektur umgesetzt, Nachprüfung offen |
 | BUG-016 | YouTube-Video startet nicht von selbst (eigene Autoplay-Sperre) | hoch | ja | behoben |
 | BUG-017 | Filterregeln mit `$method=` werden verworfen (u. a. YouTube) | mittel | ja | behoben |
 | BUG-018 | Rückfall des YouTube-Notfallskripts verbraucht Versuche ohne Wirkung | niedrig | ja | behoben |
@@ -47,7 +54,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 - **Reproduktion:** Regel `victim.example##+js(set-constant, a\`\,Function\`globalThis.__pwned=1\`\`\`\,\`b, 1)` in eine Liste. Die Engine setzt jedes Argument zwischen Backticks und maskiert dabei `$`, `{`, `\` usw., aber nicht den Backtick. Das Argument beendet die Zeichenkette vorzeitig; der Rest wird beim Einspritzen als Code in der Seite ausgeführt.
 - **Ursache:** fehlende Maskierung in der Engine; in 0.1.0 zusätzlich ungeprüfte Bibliothek und keine Vertrauensstufen, d. h. jede vom Benutzer hinzugefügte Liste konnte so beliebigen Code in jede genannte Webseite bringen.
 - **Korrektur:** (1) Regeln nicht vertrauenswürdiger Listen mit Backtick im Scriptlet werden beim Kompilieren verworfen; (2) jedes erzeugte Skript wird unmittelbar vor der Verwendung geprüft: die Argumentliste muss ausschliesslich aus vollständigen Template-Literalen bestehen, sonst wird es verworfen – unabhängig von der Herkunftsliste, auch nach dem Cache.
-- **Prüfung:** `tests/security/scriptlet-injection.test.ts` (6 Tests, davon einer weist die Lücke an der unveränderten Engine in einer isolierten VM nach). **Ergebnis:** bestanden. Meldung an das Ghostery-Projekt: noch nicht erfolgt (Empfehlung in SECURITY_REVIEW.md).
+- **Prüfung:** `tests/security/scriptlet-injection.test.ts` (6 Tests, davon einer weist die Lücke an der unveränderten Engine in einer isolierten VM nach). **Ergebnis:** bestanden. Meldung an das Ghostery-Projekt: noch nicht erfolgt (empfohlen, Entscheidung beim Projekteigentümer).
 
 ### SEC-002 – Eigene Listen mit privilegierten Scriptlets
 - **Ursache:** Keine Unterscheidung zwischen mitgelieferten und vom Benutzer hinzugefügten Listen. Scriptlets wie `trusted-set-cookie` oder `trusted-replace-node-text` verändern Seiten beliebig.
@@ -70,7 +77,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 ### BUG-001 – Schutz ab der ersten Sekunde
 - **Ursache:** Engines entstanden erst nach dem Download der Listen; bis dahin liefen Anfragen ungefiltert (gemessen 0.1.0: rund 5 s).
 - **Korrektur:** mitgelieferte Basis (Listen + kompilierte Engines, mit Manifest und SHA-256), synchron vor dem ersten Fenster geladen; ohne Basis werden Webanfragen angehalten, bis eine Engine existiert (höchstens 20 s, danach ehrliche Meldung «nicht geschützt»); Rückfall auf die vorherige Listenfassung, wenn eine Aktualisierung nicht kompiliert; Plausibilitätsprüfung gegen Schrumpfen.
-- **Prüfung:** E2E `firststart-baseline`, `firststart-gate`, `firststart-timeout`, `firststart-corrupt-baseline`; `baseline.test.ts` (Basis, Rollback, Manipulation). **Ergebnis:** siehe TEST_REPORT.md.
+- **Prüfung:** E2E `firststart-baseline`, `firststart-gate`, `firststart-timeout`, `firststart-corrupt-baseline`; `baseline.test.ts` (Basis, Rollback, Manipulation). **Ergebnis:** `firststart-baseline` und `firststart-gate` liefen während der Entwicklung erfolgreich, wurden nach den letzten Änderungen aber nicht wiederholt; `firststart-timeout` und `firststart-corrupt-baseline` siehe «Stand der Nachprüfung».
 
 ### BUG-002 bis BUG-008
 | ID | Ursache | Korrektur | Prüfung |
@@ -104,11 +111,11 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 ### BUG-014 – Beschädigter Engine-Cache
 - **Reproduktion:** `engine-content.bin` im Profil kürzen (Absturz oder volle Platte beim Schreiben), Browser starten.
 - **Ursache:** Der Cache-Schlüssel stimmte weiter, also wurde nie neu kompiliert; das Laden scheiterte bei jedem Start erneut. Der Schutz blieb dauerhaft aus, nur in der Statuszeile stand ein Fehler.
-- **Korrektur:** Lässt sich ein als aktuell geltender Cache nicht laden, wird er verworfen und aus den Listen auf der Platte neu gebaut. **Prüfung:** `firststart-corrupt-cache`.
+- **Korrektur:** Lässt sich ein als aktuell geltender Cache nicht laden, wird er verworfen und aus den Listen auf der Platte neu gebaut. **Prüfung:** `firststart-corrupt-cache` (geschrieben, noch nicht ausgeführt).
 
 ### BUG-015 – Hängender Filter-Compiler
 - **Ursache:** Kein Zeitlimit für den Compiler-Prozess; der Zustand «aktualisiert gerade» blieb für immer, jede weitere Aktualisierung kehrte sofort zurück. Ohne Engine wurden zudem alle Seiten die volle Wartezeit angehalten, auch wenn klar war, dass keine Engine entstehen würde.
-- **Korrektur:** Wächter (120 s) beendet den Prozess; endet ein Aktualisierungslauf ohne Engine, werden wartende Anfragen sofort freigegeben und der Zustand ehrlich gemeldet. **Prüfung:** `firststart-hung-compiler`, `firststart-timeout`.
+- **Korrektur:** Wächter (120 s) beendet den Prozess; endet ein Aktualisierungslauf ohne Engine, werden wartende Anfragen sofort freigegeben und der Zustand ehrlich gemeldet. **Prüfung:** `firststart-hung-compiler`, `firststart-timeout` (geschrieben, noch nicht ausgeführt bzw. nicht wiederholt).
 
 ### BUG-016 – YouTube startet nicht von selbst
 - **Reproduktion:** Neues Profil, YouTube-Video direkt öffnen: Player bleibt im Zustand «nicht gestartet».
@@ -128,11 +135,11 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 ### MEAS-001 bis MEAS-004 – Messfehler
 - **001:** Die Videomessung von 0.1.0 (588 von 1934 Bildern verworfen) und die YouTube-Messung liefen, während der Bildschirm im Energiesparmodus war; Windows meldet dann alle Fenster als verborgen, Chromium drosselt die Darstellung. Messwerkzeuge halten den Bildschirm jetzt wach und prüfen `document.visibilityState` in jeder Probe.
 - **002:** YouTube zeigt in einem neuen Profil einen Cookie-Dialog **in der Seite**; solange er offen ist, hält der Player jedes Video an. Die Messung von 0.1.0 erkannte nur die separate Consent-Seite. Jetzt wird auch der Dialog mit «Alle ablehnen» beantwortet und die Messung bricht ab, falls er offen bleibt.
-- **003:** OpenNull kennt keinen `--window-size`-Schalter; sein Fenster war kleiner, YouTube wählte darum eine niedrigere Auflösung als bei den anderen Browsern. Alle Fenster werden jetzt von aussen auf dieselbe Grösse gesetzt; die Seitengrösse wird je Browser protokolliert.
+- **003:** OpenNull kennt keinen `--window-size`-Schalter; sein Fenster war kleiner als das der anderen Browser. Alle Fenster werden jetzt von aussen auf dieselbe Grösse gesetzt; die Seitengrösse wird je Browser protokolliert. Die zunächst vermutete Folge – deshalb die niedrigere Auflösung in OpenNull – hat sich **nicht bestätigt**: auch bei gleicher Fenstergrösse wählt YouTube in OpenNull 480–720 Zeilen. Ursache offen (siehe YOUTUBE_TEST_REPORT.md).
 - **004:** Scheiterte der Start eines Browsers nach dem Prozessstart, liefen seine Prozesse weiter und verfälschten nachfolgende Messungen. Jetzt werden sie beendet.
 
 ### ENV-001 – GPU-Prozess-Absturz bei langen Programmpfaden
-Siehe eigenen Abschnitt in TEST_REPORT.md. Kurz: Exitcode `0xC0000409` (Stack-Buffer-Overrun, «fail fast») im GPU-Prozess, sobald Ton startet – beobachtet nur, wenn die ausführbare Datei in einem Pfad mit mehr als etwa 220 Zeichen liegt und die GPU-Sandbox aktiv ist. Im GPU-Prozess ist NVIDIAs Aufnahmemodul `nvspcap64.dll` geladen (auch bei kurzen Pfaden, dort ohne Absturz); ob es die Ursache ist, ist nicht bewiesen. Die installierten Pakete sind nicht betroffen (kurze Pfade). Die Tests und Messwerkzeuge verwenden in diesem Fall eine Kopie der Laufzeit in einem kurzen Pfad – das ist ausdrücklich ein Umgehungsweg für die Entwicklungsumgebung, keine Behebung. Offen.
+Exitcode `0xC0000409` (Stack-Buffer-Overrun, «fail fast») im GPU-Prozess, sobald Ton startet – beobachtet nur, wenn die ausführbare Datei in einem Pfad mit mehr als etwa 220 Zeichen liegt und die GPU-Sandbox aktiv ist. Im GPU-Prozess ist NVIDIAs Aufnahmemodul `nvspcap64.dll` geladen (auch bei kurzen Pfaden, dort ohne Absturz); ob es die Ursache ist, ist nicht bewiesen. Die installierten Pakete sind nicht betroffen (kurze Pfade). Die Tests und Messwerkzeuge verwenden in diesem Fall eine Kopie der Laufzeit in einem kurzen Pfad – das ist ausdrücklich ein Umgehungsweg für die Entwicklungsumgebung, keine Behebung. Offen.
 
 ### TEST-001 – Verdeckte Fenster
 - **Ursache:** Windows meldet verdeckte Fenster als «nicht sichtbar» (Occlusion), die Seite bekommt dann keine Eingaben. Der Popup-Test scheiterte, wenn andere Fenster darüber lagen.
