@@ -8,7 +8,8 @@ export const BRANDING = {
   internalScheme: 'opennull',
   appId: 'org.opennull.browser',
   repositoryUrl: 'https://github.com/4inzOoalGown/OpenNull',
-  releasesApiUrl: 'https://api.github.com/repos/4inzOoalGown/OpenNull/releases/latest',
+  // The list, not /releases/latest: "latest" ignores pre-releases, and this project publishes pre-releases.
+  releasesApiUrl: 'https://api.github.com/repos/4inzOoalGown/OpenNull/releases?per_page=30',
 } as const;
 
 export const INTERNAL_PAGES = [

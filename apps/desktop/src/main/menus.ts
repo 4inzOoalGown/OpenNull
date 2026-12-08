@@ -1,6 +1,7 @@
 import { app, clipboard, dialog, Menu, type ContextMenuParams, type MenuItemConstructorOptions } from 'electron';
 import { writeFile } from 'node:fs/promises';
 import { BRANDING, GROUP_COLORS, MENU_STRINGS, internalUrl, isHttpUrl, resolveLanguage, resolveSearchEngine, translate } from '@browser/shared';
+import { isSavableResourceUrl } from '@browser/security-engine';
 import type { BrowserWindowController } from './browser-window.js';
 import type { Services } from './services.js';
 import type { Tab } from './tab.js';
@@ -42,8 +43,9 @@ export function showPageContextMenu(services: Services, tab: Tab, params: Contex
   if (!internal && params.mediaType === 'image' && params.srcURL) {
     const src = params.srcURL;
     if (isHttpUrl(src)) items.push({ label: t('menu.openImageTab'), click: () => window.createTab({ url: src, openerTab: tab }) });
+    // Only addresses a page may legitimately have us download (never file: or other schemes).
+    if (isSavableResourceUrl(src)) items.push({ label: t('menu.saveImage'), click: () => wc.downloadURL(src) });
     items.push(
-      { label: t('menu.saveImage'), click: () => wc.downloadURL(src) },
       { label: t('menu.copyImage'), click: () => wc.copyImageAt(params.x, params.y) },
       { label: t('menu.copyImageAddress'), click: () => clipboard.writeText(src) },
       { type: 'separator' },

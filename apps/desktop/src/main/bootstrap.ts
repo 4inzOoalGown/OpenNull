@@ -17,6 +17,7 @@ import type { Services } from './services.js';
 import { WebSessions } from './web-sessions.js';
 import { WindowManager } from './window-manager.js';
 import { YouTubeService } from './youtube-service.js';
+import { runShutdownSteps } from './shutdown-steps.js';
 
 export interface StartOptions {
   /** Overrides the profile directory (tests). */
@@ -190,28 +191,27 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     // Order matters. This event comes first, then every window closes (and stores its bounds),
     // then 'will-quit'. The session is saved here, while all windows still exist, and frozen –
     // otherwise the windows closing one after another would overwrite it with fewer and fewer tabs.
-    try {
-      services.downloads.shutdown();
-      services.windows.markCleanExit();
-    } catch (error) {
-      console.error('[shutdown]', error);
-    }
+    runShutdownSteps([
+      ['downloads', () => services.downloads.shutdown()],
+      ['session', () => services.windows.markCleanExit()],
+    ]);
   });
   app.on('will-quit', () => {
     // All windows are gone: nothing writes to the database after this point.
-    try {
-      if (services.settings.get().privacy.clearDataOnExit) {
-        services.history.clearSince(0);
-        // The list of open tabs is history as well.
-        services.windows.forgetSession();
-      }
-      services.windows.stop();
-      services.adblock.stop();
-      services.stats.flush();
-      services.db.close();
-    } catch (error) {
-      console.error('[shutdown]', error);
-    }
+    const clearOnExit = services.settings.get().privacy.clearDataOnExit;
+    runShutdownSteps([
+      ...(clearOnExit
+        ? ([
+            ['history', () => services.history.clearSince(0)],
+            // The list of open tabs is history as well.
+            ['tab list', () => services.windows.forgetSession()],
+          ] as const)
+        : []),
+      ['windows', () => services.windows.stop()],
+      ['filters', () => services.adblock.stop()],
+      ['statistics', () => services.stats.flush()],
+      ['database', () => services.db.close()],
+    ]);
   });
 
   services.adblock.start();

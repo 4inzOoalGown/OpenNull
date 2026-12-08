@@ -45,6 +45,13 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 | MEAS-003 | YouTube-Messungen mit unterschiedlicher Fenstergrösse je Browser | mittel (Aussagekraft) | – | behoben |
 | MEAS-004 | Messwerkzeug lässt nach fehlgeschlagenem Start Browserprozesse laufen | mittel | – | behoben |
 | ENV-001 | GPU-Prozess stürzt beim Tonstart ab, wenn das Programm aus einem sehr langen Pfad läuft | hoch | ja (nur Entwicklungsumgebung) | Ursache eingegrenzt, offen |
+| DL-001 | Beenden: eine gesperrte Download-Datei bricht das Aufräumen und das Speichern der Sitzung ab | hoch | ja | behoben |
+| DL-002 | Absturz-Wiederherstellung sieht nur die 5.000 neuesten Downloads | mittel | – | behoben |
+| PKG-001 | Installer und portable Version ohne Scriptlet-Bibliothek und ohne Filter-Basis | kritisch (Schutz) | – | behoben |
+| SEC-006 | Installiertes Programm nimmt Schalter an, die Schutz abschalten (Fern-Debugging, Zertifikatsprüfung, Sandbox) | hoch | ja | behoben |
+| SEC-007 | «Bild speichern» lädt jede Adresse, die eine Seite angibt | niedrig | ja | behoben |
+| SEC-008 | Importe lesen Dateien vollständig, bevor die Grösse geprüft wird; Filterlisten-Import ohne Grenze | niedrig | ja | behoben |
+| SEC-009 | Update-Prüfung findet keine Vorabversionen und meldet «aktuell», wenn die Liste nicht erreichbar ist | mittel | ja | behoben (wirkt erst mit öffentlicher Versionsliste) |
 | TEST-001 | End-to-End-Tests hängen von verdeckten Fenstern auf dem Desktop ab | mittel | ja | behoben |
 | TEST-002 | `firststart-timeout`: Hinweis auf der Startseite wird nicht gefunden | niedrig | – | behoben (Fehler im Test) |
 
@@ -150,3 +157,43 @@ Exitcode `0xC0000409` (Stack-Buffer-Overrun, «fail fast») im GPU-Prozess, soba
 - **Beobachtung:** Start ohne Basis und ohne erreichbare Listenserver. Die funktionalen Prüfungen bestanden; die letzte scheiterte: im Text der Startseite fehlte der Hinweis «Es sind noch keine Filterlisten geladen …».
 - **Ursache:** Fehler im Test, nicht im Browser. Seit BUG-015 werden Seiten in diesem Zustand sofort freigegeben; der ganze Test dauert nur noch rund 250 ms. Der Test las den Seitentext einmal – zu diesem Zeitpunkt hatte die Startseite («OpenNull / Kontrollzentrum öffnen») den Filterstatus noch nicht erhalten.
 - **Korrektur:** Der Test wartet bis zu 10 s auf den Hinweis und meldet bei Fehlschlag Adresse und Text der Seite. **Ergebnis:** bestanden; der Hinweis erscheint.
+
+### DL-001 – Gesperrte Datei beim Beenden
+- **Ursache:** `DownloadService.shutdown()` löschte unbestätigte Dateien ohne Fehlerbehandlung (`rmSync` mit `force` übergeht nur fehlende Dateien, keine gesperrten). Der erste Fehler (z. B. `EBUSY`, wenn ein Virenscanner die Datei offen hält) beendete die Schleife; weil `downloads.shutdown()` und `windows.markCleanExit()` im selben `try` standen, wurde auch die Sitzung nicht gespeichert. Dasselbe Muster in `will-quit` konnte `db.close()` überspringen.
+- **Korrektur:** Jeder Download wird einzeln aufgeräumt; ein Fehler wird mit Code und Pfad protokolliert (`cleanupFailures`). Der Eintrag bleibt in der Datenbank offen, damit der nächste Start die Datei löscht; bis dahin zeigt die Liste ihn als beendet. Die Schritte beim Beenden laufen unabhängig voneinander (`shutdown-steps.ts`). Zur Laufzeit werfen gesperrte Dateien keine unbehandelte Ausnahme mehr.
+- **Prüfung:** `tests/integration/downloads.test.ts` (simulierter Löschfehler, danach Start mit weiterhin gesperrter und mit freigegebener Datei). Schlägt mit dem alten Code fehl.
+- **Bekannte Grenze:** Private Downloads werden absichtlich nicht gespeichert; bleibt deren Datei gesperrt, wird sie nur protokolliert.
+
+### DL-002 – Wiederherstellung nur der neuesten 5.000 Downloads
+- **Ursache:** `recoverAfterRestart()` lud die 5.000 neuesten Einträge und filterte danach nach offenen Status.
+- **Korrektur:** `DownloadStore.listOpen()` fragt `progressing`, `paused` und `awaiting-confirmation` direkt in SQLite ab. Gemessen (`scripts/bench-download-recovery.ts`, Median aus 30 Läufen): 5.000 Einträge 9,2 → 0,24 ms; 20.000 Einträge 24,6 → 3,7 ms, dabei fand die alte Abfrage nur 10 von 40 offenen Einträgen.
+- **Prüfung:** `tests/integration/downloads.test.ts` (offene Einträge hinter 5.000 neueren; abgeschlossene behalten Datei und Status).
+
+### PKG-001 – Pakete ohne Scriptlets und ohne Filter-Basis
+- **Reproduktion:** `npm run dist` und die Archivliste ansehen: `dist/assets/` fehlte, `resources/baseline` ebenfalls.
+- **Ursache:** Die Paketkonfiguration (`electron-builder.config.cjs`) wurde nicht an die mitgelieferte Scriptlet-Bibliothek und die Filter-Basis angepasst. Ein so gebautes Paket hätte ohne Scriptlets (Integritätsprüfung schlägt mangels Datei fehl) und beim ersten Start ohne Schutz gearbeitet, bis Listen heruntergeladen sind. Betraf nur Pakete aus diesem Branch; 0.1.0 hatte beides noch nicht.
+- **Korrektur:** `dist/assets/**` im Archiv, Basis-Daten als `extraResources` nach `resources/baseline`.
+- **Prüfung:** `tests/unit/packaging.test.ts` (schlägt mit der alten Konfiguration fehl); Rauchtest der gebauten Pakete (`scripts/compare/smoke-packaged.mjs`) am 8. Dezember: entpackt, portabel und installiert je 11 von 11 Prüfungen bestanden (153 Scriptlets, 351.763 Netzwerkregeln ab dem ersten Start, Quelle «baseline»).
+
+### SEC-006 – Schalter, die Schutz abschalten
+- **Reproduktion (vorher):** Installiertes Programm mit `--remote-debugging-port=9222` starten: Über den Port lassen sich alle Seiten, Cookies und Eingaben des echten Profils fernsteuern und auslesen. Ebenso wurden `--ignore-certificate-errors`, `--disable-web-security` usw. angenommen.
+- **Korrektur:** `command-line.ts`, ganz am Anfang von `main.ts` und nur im installierten/portablen Programm. Schalter, die Chromium erst später liest, werden entfernt. Fern-Debugging bleibt nur mit eigenem Profil (`--user-data-dir`) möglich, wie in Chrome ab Version 136. `--no-sandbox`, `--disable-setuid-sandbox` und `--js-flags` wirken schon beim Prozessstart, bevor eigener Code läuft. Ein Entfernen kommt dort zu spät; bei `--no-sandbox` hing der Browser dann sogar (beobachtet). Das Programm zeigt deshalb eine Meldung und startet nicht.
+- **Prüfung:** `tests/security/hardening.test.ts`. Gegen das gebaute Programm prüft `scripts/compare/verify-hardening.mjs`, 9 von 9 bestanden:
+  - Port bleibt zu ohne eigenes Profil.
+  - Abgelaufenes Zertifikat bleibt gesperrt.
+  - Seiten- und GPU-Prozesse laufen in der Sandbox.
+  - Same-Origin-Policy gilt.
+  - Kein Start mit `--no-sandbox` oder `--js-flags`.
+
+### SEC-007 – «Bild speichern»
+- **Ursache:** Das Kontextmenü rief `downloadURL` mit der Bildadresse der Seite auf, ohne das Schema zu prüfen.
+- **Korrektur:** Nur noch `http(s)`, `blob:` und `data:image/…` (`isSavableResourceUrl`). **Prüfung:** `hardening.test.ts`.
+
+### SEC-008 – Importe ohne Grenze vor dem Lesen
+- **Ursache:** Lesezeichen- und Datenimport lasen die ganze Datei und prüften danach die Länge; der Import einer Filterliste hatte keine Grenze.
+- **Korrektur:** `readTextFileLimited` prüft die Grösse vor dem Lesen und liest höchstens die Grenze + 1 Byte. **Prüfung:** `hardening.test.ts`.
+
+### SEC-009 – Update-Prüfung
+- **Ursache:** Abfrage von `releases/latest`; GitHub liefert dort keine Vorabversionen, und dieses Projekt veröffentlicht nur Vorabversionen. Eine 404-Antwort wurde als «keine neuere Version» gemeldet. Der Versionsvergleich ignorierte Zusätze wie `-dev`.
+- **Korrektur:** Versionsliste mit Vorabversionen, Vergleich nach Semantic Versioning, nicht erreichbare Liste wird als Fehler gemeldet. **Prüfung:** `hardening.test.ts`.
+- **Offen:** Das Repository ist privat; ohne Anmeldung antwortet GitHub mit 404. Die Prüfung findet erst Versionen, wenn die Versionsliste öffentlich ist.

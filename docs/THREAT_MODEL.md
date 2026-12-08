@@ -62,8 +62,16 @@ Benutzer ──► Toolbar / interne Seiten ──► Hauptprozess ──► Bet
 
 ## Offene Punkte mit Sicherheitsbezug
 
-1. Signierung und signierte Updates (T16).
-2. Prüfsumme oder Signatur für die Scriptlet-Bibliothek (T7).
-3. `trusted-*`-Scriptlets nur aus Standardlisten zulassen (T8).
-4. Dialog für HTTP-Authentifizierung; derzeit werden solche Anfragen abgebrochen.
-5. Unabhängiges Audit.
+Stand Branch `v0.2.0-dev`, 8. Dezember 2026:
+
+1. Signierung und signierte Updates (T16) – **offen**, braucht ein Code-Signing-Zertifikat.
+2. ~~Prüfsumme oder Signatur für die Scriptlet-Bibliothek (T7)~~ – im Branch erledigt: mitgelieferte Bibliothek, gegen eingebaute SHA-256 geprüft.
+3. ~~`trusted-*`-Scriptlets nur aus Standardlisten zulassen (T8)~~ – im Branch erledigt: Vertrauensstufen je Liste (SEC-002).
+4. ~~Dialog für HTTP-Authentifizierung~~ – im Branch erledigt (BUG-007).
+5. Update-Hinweis: Prüfung nur auf Knopfdruck; funktioniert erst, wenn die Versionsliste öffentlich erreichbar ist – **offen**.
+6. Befehlszeilenschalter, die Schutz abschalten (neu, T20) – im Branch erledigt (SEC-006).
+7. Unabhängiges Audit – **offen**.
+
+| Nr. | Bedrohung | Angreifer | Gegenmassnahme | Test | Restrisiko |
+| --- | --- | --- | --- | --- | --- |
+| T20 | Start des Browsers mit Schaltern, die Schutz abschalten (manipulierte Verknüpfung, Fern-Debugging zum Auslesen von Cookies) | A5 und alles, was eine Verknüpfung anlegen kann | installiertes Programm ignoriert solche Schalter oder startet nicht; Fern-Debugging nur mit eigenem Profil | Unit + Prüfung des gebauten Programms | Wer Code mit Benutzerrechten ausführt, kann das Profil direkt lesen (A5 bleibt ausserhalb des Schutzziels) |

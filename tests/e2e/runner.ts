@@ -169,14 +169,21 @@ async function runTests(): Promise<void> {
     const offline: FetchText = async () => {
       throw new Error('offline');
     };
-    const second = new AdblockService({
+    const options = {
       dir: join(profileDir, 'filters'), getSettings: () => services.settings.get(), fetchText: offline, onChange: () => undefined,
       workerPath: join(profileDir, 'no-such-worker.cjs'), scriptletLibraryPath: PATHS.scriptletLibrary, baseline: null,
-    });
+    };
+    // Same configuration as the running browser – including the YouTube module's built-in rules, as bootstrap passes them.
+    const second = new AdblockService({ ...options, builtinLists: () => services.youtube.builtinLists() });
     assert(second.engines !== null, 'engines available synchronously from the cache');
     equal(second.status().source, 'cache', 'engine source');
     equal(second.status().compileMs, services.adblock.status().compileMs, 'no recompilation happened');
     assert(!second.mustWait(), 'no request would have to wait');
+    // A different configuration (here: without the module's rules) must not reuse engines compiled for another one.
+    const other = new AdblockService(options);
+    equal(other.engines, null, 'engines of another configuration are not used');
+    other.stop();
+    second.stop();
   });
 
   await test('page rendering: external page is displayed', async () => {

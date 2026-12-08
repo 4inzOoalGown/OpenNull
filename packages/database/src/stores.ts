@@ -163,6 +163,9 @@ export class HistoryStore {
   }
 }
 
+/** Statuses of a transfer that has not ended yet. */
+export const OPEN_DOWNLOAD_STATUSES: readonly DownloadStatus[] = ['progressing', 'paused', 'awaiting-confirmation'];
+
 interface DownloadRow {
   id: number; url: string; source_host: string; filename: string; path: string; mime: string;
   total_bytes: number; received_bytes: number; status: string; dangerous: number; started_at: number; ended_at: number | null;
@@ -177,6 +180,13 @@ export class DownloadStore {
   }
   list(limit = 500): DownloadEntry[] {
     return this.db.all<DownloadRow>('SELECT * FROM downloads ORDER BY started_at DESC LIMIT ?', limit).map((r) => this.map(r));
+  }
+  /**
+   * Every entry whose transfer was still open (running, paused or waiting for confirmation), however old.
+   * Used after a restart: such entries cannot be continued and may have left a file behind.
+   */
+  listOpen(): DownloadEntry[] {
+    return this.db.all<DownloadRow>(`SELECT * FROM downloads WHERE status IN (${OPEN_DOWNLOAD_STATUSES.map(() => '?').join(', ')}) ORDER BY started_at`, ...OPEN_DOWNLOAD_STATUSES).map((r) => this.map(r));
   }
   get(id: number): DownloadEntry | null {
     const row = this.db.get<DownloadRow>('SELECT * FROM downloads WHERE id = ?', id);

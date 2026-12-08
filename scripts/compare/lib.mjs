@@ -431,7 +431,7 @@ export async function launch(spec, options = {}) {
 async function launchInto(spec, options) {
   const profileDir = options.profileDir;
   const port = await freePort();
-  const size = options.size ?? [1600, 1000];
+  const size = options.size ?? (TEST_SCREEN ? [TEST_SCREEN[2], TEST_SCREEN[3]] : [1600, 1000]);
   let child;
   let page;
   let connection;
@@ -444,8 +444,9 @@ async function launchInto(spec, options) {
       `--remote-debugging-port=${port}`,
       `--user-data-dir=${profileDir}`,
       '--no-first-run', '--no-default-browser-check', '--mute-audio',
-      `--window-size=${size[0]},${size[1]}`, '--window-position=40,40',
-      ...(spec.opennull ? ['--no-session-restore'] : ['--autoplay-policy=no-user-gesture-required', '--disable-session-crashed-bubble', '--hide-crash-restore-bubble']),
+      `--window-size=${size[0]},${size[1]}`, `--window-position=${DEFAULT_BOUNDS[0]},${DEFAULT_BOUNDS[1]}`,
+      // `options.sessionRestore`: OpenNull restores the previous session (restart tests); measurements start empty.
+      ...(spec.opennull ? (options.sessionRestore ? [] : ['--no-session-restore']) : ['--autoplay-policy=no-user-gesture-required', '--disable-session-crashed-bubble', '--hide-crash-restore-bubble']),
       ...(options.args ?? []),
       ...(spec.opennull ? ['--', options.url ?? 'https://example.com/'] : [options.url ?? 'https://example.com/']),
     ];
@@ -534,7 +535,7 @@ async function launchInto(spec, options) {
       }
     },
     /** Same outer window size for every browser; returns the page's inner size afterwards. */
-    async normalizeSize(bounds = [40, 40, 1600, 1000]) {
+    async normalizeSize(bounds = DEFAULT_BOUNDS) {
       setWindowBounds(processStats(profileDir).processes.map((p) => p.pid), bounds);
       await sleep(800);
       return page.evaluate('({ innerWidth, innerHeight, devicePixelRatio })').catch(() => null);
@@ -601,10 +602,20 @@ export function machineInfo() {
  * window as hidden. This wakes the display (a one-pixel mouse movement, immediately undone) and keeps
  * it on until the returned function is called. No power setting is changed permanently.
  */
+/**
+ * OPENNULL_TEST_SCREEN="x,y,width,height": open every measured window in this rectangle (e.g. a secondary
+ * monitor), so measurements do not cover the screen someone is working on.
+ */
+const TEST_SCREEN = (() => {
+  const parts = (process.env.OPENNULL_TEST_SCREEN ?? '').split(',').map(Number);
+  return parts.length === 4 && parts.every(Number.isFinite) ? parts : null;
+})();
+const DEFAULT_BOUNDS = TEST_SCREEN ?? [40, 40, 1600, 1000];
+
+/** Keeps the display from sleeping (a sleeping display makes Windows report every window as hidden). Never touches the mouse. */
 export function keepDisplayAwake() {
   const script =
     `Add-Type @'\nusing System;using System.Runtime.InteropServices;\npublic class Awake { [DllImport("kernel32.dll")] public static extern uint SetThreadExecutionState(uint f); [DllImport("user32.dll")] public static extern void mouse_event(uint f, int dx, int dy, uint d, UIntPtr e); }\n'@; ` +
-    `[Awake]::mouse_event(1, 1, 0, 0, [UIntPtr]::Zero); [Awake]::mouse_event(1, -1, 0, 0, [UIntPtr]::Zero); ` +
     `while ($true) { [void][Awake]::SetThreadExecutionState(2147483651); Start-Sleep -Seconds 20 }`;
   const child = spawn('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], { stdio: 'ignore', windowsHide: true });
   return () => {

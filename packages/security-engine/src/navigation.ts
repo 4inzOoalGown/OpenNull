@@ -21,6 +21,17 @@ export function checkContentNavigation(targetUrl: string, isMainFrame: boolean):
   return 'block';
 }
 
+/**
+ * Addresses a page may hand to "save image as": web resources, blobs and inline images. Anything else
+ * (file:, internal pages, other schemes) is never downloaded on a page's behalf.
+ */
+export function isSavableResourceUrl(targetUrl: string): boolean {
+  const url = safeParseUrl(targetUrl);
+  if (!url) return false;
+  if (WEB_SCHEMES.has(url.protocol) || url.protocol === 'blob:') return true;
+  return url.protocol === 'data:' && /^data:image\//i.test(targetUrl);
+}
+
 export function isAllowedBrowserInitiated(targetUrl: string): boolean {
   const url = safeParseUrl(targetUrl);
   if (!url) return false;

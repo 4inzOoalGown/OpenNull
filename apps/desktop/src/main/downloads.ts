@@ -1,6 +1,7 @@
 import { app, shell, type DownloadItem, type Session, type WebContents } from 'electron';
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
+import { OPEN_DOWNLOAD_STATUSES } from '@browser/database';
 import { hostnameOf, type DownloadAction, type DownloadEntry, type DownloadStatus } from '@browser/shared';
 import { isDangerousFilename, sanitizeFilename, uniquePath } from '@browser/security-engine';
 import type { Services } from './services.js';
@@ -30,6 +31,19 @@ interface HeldDownload {
   confirmed: boolean;
 }
 
+/** A file of an unfinished or unconfirmed download that could not be removed (diagnostics). */
+export interface CleanupFailure {
+  path: string;
+  purpose: string;
+  code: string;
+  message: string;
+}
+
+/** Ended state an open entry gets when its transfer can no longer continue. */
+function closedStatus(entry: DownloadEntry): DownloadStatus {
+  return entry.status === 'awaiting-confirmation' || entry.path.endsWith(HOLD_SUFFIX) ? 'cancelled' : 'interrupted';
+}
+
 /** Marks a file as "downloaded from the Internet" so SmartScreen / Defender apply their checks. */
 function ensureMarkOfTheWeb(path: string, sourceUrl: string): void {
   if (process.platform !== 'win32') return;
@@ -56,66 +70,111 @@ export class DownloadService {
   private notifyTimer: NodeJS.Timeout | null = null;
 
   private shuttingDown = false;
+  /** Files that could not be removed since the start (diagnostics; also written to the log). */
+  readonly cleanupFailures: CleanupFailure[] = [];
 
   constructor(private readonly services: Services) {
     this.recoverAfterRestart();
   }
 
   /**
-   * Entries that were still open when the browser last stopped (normal exit, crash or power loss).
-   * None of them can be continued, so the list must say so and no half-written file may stay
-   * behind under the name of a finished download.
+   * Removes a file that must not stay behind (partial download, unconfirmed executable).
+   * Returns true when the file is gone. A failure – typically Windows holding the file open
+   * (virus scanner, indexer) – is logged and recorded instead of interrupting the caller.
+   */
+  private removeFile(path: string, purpose: string): boolean {
+    if (!path) return true;
+    try {
+      rmSync(path, { force: true });
+      return true;
+    } catch (error) {
+      const failure: CleanupFailure = { path, purpose, code: (error as NodeJS.ErrnoException).code ?? 'unknown', message: error instanceof Error ? error.message : String(error) };
+      if (this.cleanupFailures.length < 100) this.cleanupFailures.push(failure);
+      console.warn(`[downloads] could not remove ${purpose} (${failure.code}): ${path}`);
+      return false;
+    }
+  }
+
+  /**
+   * Entries that were still open when the browser last stopped (normal exit, crash or power loss),
+   * found by their status however old they are. None of them can be continued, so the list must say
+   * so and no half-written file may stay behind under the name of a finished download. Ended
+   * downloads are not touched.
+   *
+   * A file that cannot be removed now keeps its entry open, so the next start tries again; until then
+   * the list shows the entry as ended (see list()).
    */
   private recoverAfterRestart(): void {
     const now = Date.now();
-    for (const entry of this.services.downloadStore.list(5000)) {
-      if (entry.status !== 'progressing' && entry.status !== 'paused' && entry.status !== 'awaiting-confirmation') continue;
+    for (const entry of this.services.downloadStore.listOpen()) {
       const held = entry.status === 'awaiting-confirmation' || entry.path.endsWith(HOLD_SUFFIX);
-      try {
-        if (held) {
-          // Never confirmed: the parked data is removed and the entry counts as cancelled.
-          if (entry.path.endsWith(HOLD_SUFFIX)) rmSync(entry.path, { force: true });
-        } else if (entry.path && existsSync(entry.path) && (entry.totalBytes <= 0 || statSync(entry.path).size < entry.totalBytes)) {
-          rmSync(entry.path, { force: true });
+      let removed = true;
+      if (held) {
+        // Never confirmed: the parked data is removed and the entry counts as cancelled.
+        if (entry.path.endsWith(HOLD_SUFFIX)) removed = this.removeFile(entry.path, 'unconfirmed download');
+      } else if (entry.path) {
+        let incomplete = false;
+        try {
+          incomplete = existsSync(entry.path) && (entry.totalBytes <= 0 || statSync(entry.path).size < entry.totalBytes);
+        } catch {
+          incomplete = false;
         }
-      } catch {
-        /* file is locked or already gone */
+        if (incomplete) removed = this.removeFile(entry.path, 'partial download');
       }
+      if (!removed) continue;
       this.services.downloadStore.update(entry.id, { status: held ? 'cancelled' : 'interrupted', receivedBytes: entry.receivedBytes, totalBytes: entry.totalBytes, endedAt: entry.endedAt ?? now });
     }
   }
 
   /**
-   * Browser is quitting: running transfers are stopped in an orderly way (Chromium removes
-   * its partial files) and recorded as interrupted; unconfirmed executables are removed.
+   * Browser is quitting: running transfers are stopped in an orderly way (Chromium removes its
+   * partial files) and recorded as interrupted; unconfirmed executables are removed. Every download
+   * is handled on its own – one file Windows will not let go must not stop the others (nor the rest
+   * of the shutdown). Such an entry stays open in the database; the next start removes the file.
    */
   shutdown(): void {
     this.shuttingDown = true;
     const now = Date.now();
+    const done = new Set<number>();
     for (const record of [...this.active.values()]) {
-      const heldRecord = this.held.get(record.entry.id);
-      record.entry.status = heldRecord && !heldRecord.confirmed ? 'cancelled' : 'interrupted';
-      record.entry.endedAt = now;
-      record.entry.receivedBytes = record.item.getReceivedBytes();
-      if (record.persistent) this.persist(record);
-      const partial = record.item.getSavePath();
+      done.add(record.entry.id);
+      const { entry } = record;
+      const heldRecord = this.held.get(entry.id);
       try {
+        entry.receivedBytes = record.item.getReceivedBytes();
         record.item.cancel();
-        if (partial) rmSync(partial, { force: true });
       } catch {
         /* already finished */
       }
+      const partial = record.item.getSavePath() || entry.path;
+      const removed = this.removeFile(partial, heldRecord ? 'unconfirmed download' : 'partial download');
+      entry.endedAt = now;
+      // Not removed: keep the open status in the database (the next start finishes the cleanup).
+      if (removed) entry.status = heldRecord && !heldRecord.confirmed ? 'cancelled' : 'interrupted';
+      else if (heldRecord && !heldRecord.confirmed) entry.status = 'awaiting-confirmation';
+      else entry.status = 'progressing';
+      this.persistSafely(record);
     }
     this.active.clear();
     for (const heldRecord of this.held.values()) {
-      rmSync(heldRecord.tempPath, { force: true });
-      if (heldRecord.entry.status === 'awaiting-confirmation') {
+      if (done.has(heldRecord.entry.id)) continue;
+      const removed = this.removeFile(heldRecord.tempPath, 'unconfirmed download');
+      if (removed && heldRecord.entry.status === 'awaiting-confirmation') {
         heldRecord.entry.status = 'cancelled';
         heldRecord.entry.endedAt = now;
-        if (heldRecord.persistent) this.persist(heldRecord);
+        this.persistSafely(heldRecord);
       }
     }
     this.held.clear();
+  }
+
+  /** persist() for the shutdown: a database error for one entry is logged and does not stop the others. */
+  private persistSafely(record: { entry: DownloadEntry; persistent: boolean }): void {
+    try {
+      this.persist(record);
+    } catch (error) {
+      console.error(`[downloads] could not record the final state of download ${record.entry.id}`, error);
+    }
   }
 
   downloadDirectory(): string {
@@ -214,7 +273,7 @@ export class DownloadService {
       if (heldRecord) {
         if (state !== 'completed') {
           this.held.delete(entry.id);
-          rmSync(heldRecord.tempPath, { force: true });
+          this.removeFile(heldRecord.tempPath, 'unconfirmed download');
           entry.status = state === 'cancelled' ? 'cancelled' : 'interrupted';
           entry.endedAt = Date.now();
         } else {
@@ -249,7 +308,9 @@ export class DownloadService {
       entry.path = finalPath;
       entry.filename = basename(finalPath);
       entry.status = 'completed';
-    } catch {
+    } catch (error) {
+      // The confirmed data stays under its neutral name; the user can still find it via "show in folder".
+      console.warn(`[downloads] could not give the confirmed download its name (${(error as NodeJS.ErrnoException).code ?? 'unknown'}): ${heldRecord.tempPath}`);
       entry.status = 'interrupted';
     }
     entry.endedAt = Date.now();
@@ -265,7 +326,12 @@ export class DownloadService {
     const stored = this.services.downloadStore.list().map((e) => {
       const active = this.active.get(e.id);
       if (active) return this.live(active);
-      return this.held.get(e.id)?.entry ?? e;
+      const heldEntry = this.held.get(e.id)?.entry;
+      if (heldEntry) return heldEntry;
+      // Still "open" in the database without a transfer in this session: left from an earlier run
+      // whose file could not be removed yet. It is not running – show how it ended.
+      if (OPEN_DOWNLOAD_STATUSES.includes(e.status)) return { ...e, status: closedStatus(e) };
+      return e;
     });
     if (!includePrivate) return stored;
     const privateActive = [...this.active.values()].filter((r) => !r.persistent).map((r) => this.live(r));
@@ -310,7 +376,7 @@ export class DownloadService {
           record.item.cancel();
         } else if (heldRecord) {
           this.held.delete(id);
-          rmSync(heldRecord.tempPath, { force: true });
+          this.removeFile(heldRecord.tempPath, 'unconfirmed download');
           entry.status = 'cancelled';
           entry.endedAt = Date.now();
           this.persist(heldRecord);
@@ -343,13 +409,17 @@ export class DownloadService {
     for (const record of this.active.values()) {
       if (record.persistent) continue;
       const partial = record.item.getSavePath();
-      record.item.cancel();
-      if (partial) rmSync(partial, { force: true });
+      try {
+        record.item.cancel();
+      } catch {
+        /* already finished */
+      }
+      this.removeFile(partial, 'partial private download');
     }
     for (const [id, heldRecord] of this.held) {
       if (heldRecord.persistent) continue;
       this.held.delete(id);
-      rmSync(heldRecord.tempPath, { force: true });
+      this.removeFile(heldRecord.tempPath, 'unconfirmed private download');
     }
     this.privateFinished = [];
     this.notify(true);

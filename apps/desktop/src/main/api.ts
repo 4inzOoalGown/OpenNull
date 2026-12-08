@@ -1,5 +1,6 @@
 import { dialog, type WebContents } from 'electron';
-import { readFile } from 'node:fs/promises';
+import { MAX_LIST_BYTES } from '@browser/filter-manager';
+import { readTextFileLimited } from './files.js';
 import { basename } from 'node:path';
 import {
   BUILTIN_SEARCH_ENGINES, DEFAULT_SETTINGS, DOWNLOAD_ACTIONS, GROUP_COLORS, PERMISSION_NAMES, SITE_SETTING_KEYS, TAB_COMMANDS, ValidationError,
@@ -273,7 +274,8 @@ export const API_HANDLERS: { [M in ApiMethod]: HandlerDef<M> } = {
       const result = await dialog.showOpenDialog(window.win, { properties: ['openFile'], filters: [{ name: menuText(services, 'dialog.textFilter'), extensions: ['txt'] }] });
       const file = result.filePaths[0];
       if (result.canceled || !file) return null;
-      const text = await readFile(file, 'utf8');
+      // Same upper bound as for downloaded lists, checked before the file is read.
+      const text = await readTextFileLimited(file, MAX_LIST_BYTES);
       const listId = `custom-${Date.now().toString(36)}`;
       services.adblock.importListFile(listId, text);
       const s = services.settings.get();

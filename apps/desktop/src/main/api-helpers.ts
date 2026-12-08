@@ -1,6 +1,8 @@
 import { app, dialog } from 'electron';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { writeFile } from 'node:fs/promises';
+import { IMPORT_LIMITS, readTextFileLimited } from './files.js';
+import { compareVersions, newestRelease } from './update-check.js';
 import { join } from 'node:path';
 import {
   BOOKMARK_BAR_ID, BOOKMARK_OTHER_ID, BRANDING, PERMISSION_NAMES, SHORTCUTS, parseBookmarksHtml, parseChromiumBookmarks, resolveAddressInput, resolveSearchEngine,
@@ -118,28 +120,22 @@ export function appInfo(services: Services): AppInfo {
   };
 }
 
-function compareVersions(a: string, b: string): number {
-  const pa = a.replace(/^v/, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  const pb = b.replace(/^v/, '').split(/[.-]/).map((x) => parseInt(x, 10) || 0);
-  for (let i = 0; i < 3; i++) if ((pa[i] ?? 0) !== (pb[i] ?? 0)) return (pa[i] ?? 0) - (pb[i] ?? 0);
-  return 0;
-}
-
 /**
  * Looks up the newest published release. It never downloads or installs
  * anything: without a code-signing and update-signing infrastructure an
  * automatic updater would not be trustworthy.
+ *
+ * A release list that cannot be read (no network, rate limit, repository not public) is reported as
+ * an error – never as "up to date".
  */
 export async function checkForUpdate(services: Services): Promise<UpdateCheckResult> {
   const currentVersion = app.getVersion();
   try {
     const response = await services.sessions.system.fetch(BRANDING.releasesApiUrl, { credentials: 'omit', headers: { Accept: 'application/vnd.github+json' }, signal: AbortSignal.timeout(8000) });
-    if (response.status === 404) return { ok: true, currentVersion, latestVersion: null, updateAvailable: false, releaseUrl: null, error: null };
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    const body = (await response.json()) as { tag_name?: unknown; html_url?: unknown };
-    const latest = typeof body.tag_name === 'string' && /^v?\d+\.\d+\.\d+/.test(body.tag_name) ? body.tag_name.replace(/^v/, '') : null;
-    const releaseUrl = typeof body.html_url === 'string' && body.html_url.startsWith(`${BRANDING.repositoryUrl}/`) ? body.html_url : null;
-    return { ok: true, currentVersion, latestVersion: latest, updateAvailable: latest !== null && compareVersions(latest, currentVersion) > 0, releaseUrl, error: null };
+    if (!response.ok) throw new Error(response.status === 404 ? 'release list not available (HTTP 404)' : `HTTP ${response.status}`);
+    const newest = newestRelease(await response.json(), BRANDING.repositoryUrl);
+    if (!newest) return { ok: true, currentVersion, latestVersion: null, updateAvailable: false, releaseUrl: null, error: null };
+    return { ok: true, currentVersion, latestVersion: newest.version, updateAvailable: compareVersions(newest.version, currentVersion) > 0, releaseUrl: newest.url, error: null };
   } catch (error) {
     return { ok: false, currentVersion, latestVersion: null, updateAvailable: false, releaseUrl: null, error: error instanceof Error ? error.message : String(error) };
   }
@@ -184,8 +180,7 @@ export async function importBookmarksHtml(services: Services, window: BrowserWin
   const result = await dialog.showOpenDialog(window.win, { properties: ['openFile'], filters: [{ name: menuText(services, 'dialog.htmlFilter'), extensions: ['html', 'htm'] }] });
   const file = result.filePaths[0];
   if (result.canceled || !file) return 0;
-  const html = await readFile(file, 'utf8');
-  if (html.length > 50 * 1024 * 1024) throw new Error('file too large');
+  const html = await readTextFileLimited(file, IMPORT_LIMITS.bookmarksHtml);
   return importBookmarkTree(services, parseBookmarksHtml(html));
 }
 
@@ -264,8 +259,7 @@ export async function importData(services: Services, window: BrowserWindowContro
   const result = await dialog.showOpenDialog(window.win, { properties: ['openFile'], filters: [{ name: menuText(services, 'dialog.jsonFilter'), extensions: ['json'] }] });
   const file = result.filePaths[0];
   if (result.canceled || !file) return false;
-  const text = await readFile(file, 'utf8');
-  if (text.length > 50 * 1024 * 1024) throw new Error('file too large');
+  const text = await readTextFileLimited(file, IMPORT_LIMITS.dataExport);
   const data = JSON.parse(text) as Partial<ExportFile>;
   if (data.format !== 'browser-data-export' || data.version !== 1) throw new Error('unsupported export file');
 
