@@ -21,7 +21,8 @@
     "bench": "node scripts/build.mjs && node scripts/bench-engine.mjs",
     "audit:deps": "npm audit --omit=dev",
     "dist": "node scripts/build.mjs --production && npm run dist -w apps/desktop",
-    "test:live": "node scripts/build.mjs --e2e && electron apps/desktop/dist/e2e/live.cjs"
+    "test:live": "node scripts/build.mjs --e2e && electron apps/desktop/dist/e2e/live.cjs",
+    "bench:browser": "node scripts/build.mjs --e2e && electron apps/desktop/dist/e2e/bench.cjs"
   },
   "devDependencies": {
     "@ghostery/adblocker": "^2.20.3",

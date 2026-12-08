@@ -673,6 +673,29 @@ async function runTests(): Promise<void> {
     closeExtraTabs();
   });
 
+  await test('session restore reopens the saved tabs and loads only the active one', async () => {
+    const window = win();
+    await openTab(site('/'));
+    await openTab(site('/second.html'));
+    services.windows.saveSessionNow();
+    const before = services.windows.windows.length;
+    // Same code path as a browser start: reads the saved session from the database.
+    services.windows.openInitialWindows([]);
+    await waitFor(() => services.windows.windows.length === before + 1, 'restored window');
+    const restored = services.windows.windows[services.windows.windows.length - 1]!;
+    assert(restored !== window && !restored.isPrivate, 'a new normal window was created');
+    equal(restored.tabs.map((t) => t.url), window.tabs.map((t) => t.url), 'same tabs in the same order');
+    equal(restored.tabs.filter((t) => !t.discarded).length, 1, 'only the active tab is loaded');
+    equal(restored.activeTab?.url, window.activeTab?.url, 'same active tab');
+    const sleeping = restored.tabs.find((t) => t.discarded)!;
+    restored.activateTab(sleeping);
+    await settle(sleeping);
+    assert(!sleeping.discarded && sleeping.webContents !== null, 'sleeping tab wakes up when selected');
+    restored.win.close();
+    await waitFor(() => services.windows.windows.length === before, 'restored window closed');
+    closeExtraTabs();
+  });
+
   await test('renderer crash is contained and recoverable', async () => {
     const window = win();
     const healthy = await openTab(site('/second.html'));

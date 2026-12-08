@@ -1,0 +1,21 @@
+{
+  "deserialize_content_ms_median": 9.7,
+  "deserialize_tracker_ms_median": 2.7,
+  "deserialize_security_ms_median": 23.3,
+  "compile_all_engines_ms": 1125,
+  "network_filters": 323802,
+  "cosmetic_filters": 46591,
+  "serialized_bytes": {
+    "content": 8166261,
+    "tracker": 2316713,
+    "security": 21226765
+  },
+  "match_requests": 300000,
+  "match_microseconds_per_request": 10.01,
+  "match_requests_per_second": 99873,
+  "blocked_share_of_sample": 0.533,
+  "security_match_microseconds_per_request": 2.92,
+  "cosmetic_lookup_microseconds_per_page": 14.4,
+  "generic_stylesheet_chars": 8748,
+  "node": "v26.14.0"
+}

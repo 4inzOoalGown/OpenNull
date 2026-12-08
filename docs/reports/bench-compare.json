@@ -1,0 +1,79 @@
+﻿{
+    "date":  "2026-12-08T01:23:16",
+    "machine":  "AMD Ryzen 7 7800X3D 8-Core Processor, 47 GB RAM, Microsoft Windows 11 Pro",
+    "method":  "Fresh temporary profile per browser. Startup: time from process creation until the main window handle exists, 5 warm starts. Memory: sum of private bytes of all processes of the instance 30 s after launching with N identical Wikipedia URLs.",
+    "browser":  {
+                    "version":  "0.1.0.0",
+                    "startupMsRuns":  [
+                                          543,
+                                          450,
+                                          499,
+                                          462,
+                                          468
+                                      ],
+                    "startupMsMedian":  468,
+                    "memory":  [
+                                   {
+                                       "tabs":  1,
+                                       "processes":  6,
+                                       "privateMB":  386,
+                                       "workingSetMB":  639
+                                   },
+                                   {
+                                       "tabs":  5,
+                                       "processes":  0,
+                                       "privateMB":  0,
+                                       "workingSetMB":  0
+                                   },
+                                   {
+                                       "tabs":  10,
+                                       "processes":  0,
+                                       "privateMB":  0,
+                                       "workingSetMB":  0
+                                   },
+                                   {
+                                       "tabs":  20,
+                                       "processes":  0,
+                                       "privateMB":  0,
+                                       "workingSetMB":  0
+                                   }
+                               ]
+                },
+    "edge":  {
+                 "version":  "151.0.4129.78",
+                 "startupMsRuns":  [
+                                       299,
+                                       281,
+                                       274,
+                                       292,
+                                       251
+                                   ],
+                 "startupMsMedian":  281,
+                 "memory":  [
+                                {
+                                    "tabs":  1,
+                                    "processes":  8,
+                                    "privateMB":  341,
+                                    "workingSetMB":  523
+                                },
+                                {
+                                    "tabs":  5,
+                                    "processes":  12,
+                                    "privateMB":  556,
+                                    "workingSetMB":  895
+                                },
+                                {
+                                    "tabs":  10,
+                                    "processes":  17,
+                                    "privateMB":  955,
+                                    "workingSetMB":  1479
+                                },
+                                {
+                                    "tabs":  20,
+                                    "processes":  27,
+                                    "privateMB":  1538,
+                                    "workingSetMB":  2427
+                                }
+                            ]
+             }
+}
