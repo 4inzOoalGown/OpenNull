@@ -10,7 +10,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 
 - Unit-, Integrations- und Sicherheitstests: 152 von 152 bestanden (letzter Lauf nach allen Änderungen).
 - End-to-End-Tests: die im Text genannten Tests liefen einzeln bzw. als Suite während der Entwicklung erfolgreich; ein **vollständiger Lauf nach den letzten Änderungen steht aus**.
-- **Noch nie ausgeführt** sind die Startmodi `firststart-corrupt-cache`, `firststart-corrupt-baseline` und `firststart-hung-compiler`; `firststart-timeout` wurde nach einer Änderung der Erwartung nicht wiederholt. BUG-014 und BUG-015 gelten deshalb als «Korrektur umgesetzt, Nachprüfung offen».
+- Startmodi, Lauf vom 8. Dezember 13:46 Uhr: `firststart-corrupt-cache` **bestanden**, `firststart-corrupt-baseline` **bestanden**, `firststart-timeout` **fehlgeschlagen** (siehe TEST-002). `firststart-hung-compiler` ist **noch nie ausgeführt**; BUG-015 gilt deshalb als «Korrektur umgesetzt, Nachprüfung offen».
 - Die zweite vollständige Fehlersuche über die neuen Implementierungen steht aus.
 
 ## Übersicht
@@ -35,7 +35,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 | BUG-011 | «Beim Beenden löschen» löscht Cookies und Speicher nicht zuverlässig | hoch | ja | behoben |
 | BUG-012 | Schlafende Tabs verlieren ihren Vor-/Zurück-Verlauf | mittel | ja | behoben |
 | BUG-013 | Seitensymbol verschwindet beim Weiternavigieren innerhalb einer Webseite | niedrig | ja | behoben |
-| BUG-014 | Beschädigter Engine-Cache: Schutz bleibt dauerhaft aus | hoch | ja | Korrektur umgesetzt, Nachprüfung offen |
+| BUG-014 | Beschädigter Engine-Cache: Schutz bleibt dauerhaft aus | hoch | ja | behoben |
 | BUG-015 | Hängender Filter-Compiler blockiert alle weiteren Aktualisierungen | hoch | ja | Korrektur umgesetzt, Nachprüfung offen |
 | BUG-016 | YouTube-Video startet nicht von selbst (eigene Autoplay-Sperre) | hoch | ja | behoben |
 | BUG-017 | Filterregeln mit `$method=` werden verworfen (u. a. YouTube) | mittel | ja | behoben |
@@ -46,6 +46,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 | MEAS-004 | Messwerkzeug lässt nach fehlgeschlagenem Start Browserprozesse laufen | mittel | – | behoben |
 | ENV-001 | GPU-Prozess stürzt beim Tonstart ab, wenn das Programm aus einem sehr langen Pfad läuft | hoch | ja (nur Entwicklungsumgebung) | Ursache eingegrenzt, offen |
 | TEST-001 | End-to-End-Tests hängen von verdeckten Fenstern auf dem Desktop ab | mittel | ja | behoben |
+| TEST-002 | `firststart-timeout`: Hinweis auf der Startseite wird nicht gefunden | mittel | – | **offen**, Ursache ungeklärt |
 
 ## Einzelheiten
 
@@ -111,7 +112,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 ### BUG-014 – Beschädigter Engine-Cache
 - **Reproduktion:** `engine-content.bin` im Profil kürzen (Absturz oder volle Platte beim Schreiben), Browser starten.
 - **Ursache:** Der Cache-Schlüssel stimmte weiter, also wurde nie neu kompiliert; das Laden scheiterte bei jedem Start erneut. Der Schutz blieb dauerhaft aus, nur in der Statuszeile stand ein Fehler.
-- **Korrektur:** Lässt sich ein als aktuell geltender Cache nicht laden, wird er verworfen und aus den Listen auf der Platte neu gebaut. **Prüfung:** `firststart-corrupt-cache` (geschrieben, noch nicht ausgeführt).
+- **Korrektur:** Lässt sich ein als aktuell geltender Cache nicht laden, wird er verworfen und aus den Listen auf der Platte neu gebaut. **Prüfung:** `firststart-corrupt-cache`. **Ergebnis:** bestanden (8. Dezember).
 
 ### BUG-015 – Hängender Filter-Compiler
 - **Ursache:** Kein Zeitlimit für den Compiler-Prozess; der Zustand «aktualisiert gerade» blieb für immer, jede weitere Aktualisierung kehrte sofort zurück. Ohne Engine wurden zudem alle Seiten die volle Wartezeit angehalten, auch wenn klar war, dass keine Engine entstehen würde.
@@ -144,3 +145,8 @@ Exitcode `0xC0000409` (Stack-Buffer-Overrun, «fail fast») im GPU-Prozess, soba
 ### TEST-001 – Verdeckte Fenster
 - **Ursache:** Windows meldet verdeckte Fenster als «nicht sichtbar» (Occlusion), die Seite bekommt dann keine Eingaben. Der Popup-Test scheiterte, wenn andere Fenster darüber lagen.
 - **Korrektur:** Testprozesse schalten die Occlusion-Erkennung ab (nur Testumgebung). Zusätzlich prüft ein Test, dass Hintergrund-Tabs im Browser korrekt als verborgen gelten.
+
+### TEST-002 – `firststart-timeout` schlägt fehl (offen)
+- **Beobachtung:** Start ohne Basis und ohne erreichbare Listenserver. Die funktionalen Prüfungen bestehen (Seite wird nach dem gescheiterten Aktualisierungslauf sofort freigegeben, Status meldet «nicht bereit», Quelle «none», Fehlertext vorhanden). Die letzte Prüfung scheitert: im Text der Startseite im ersten Tab kommt «Filter» nicht vor, obwohl dort der Hinweis «Es sind noch keine Filterlisten geladen …» stehen müsste.
+- **Ursache:** nicht geklärt. Möglich sind ein Fehler im Test (Text wird gelesen, bevor die Seite den Status erhalten hat, oder der erste Tab ist nicht mehr die Startseite) oder ein echter Fehler (Hinweis erscheint in diesem Zustand nicht). Bis das geklärt ist, darf nicht behauptet werden, dass der Benutzer in diesem Fall auf der Startseite gewarnt wird.
+- **Status:** offen. Solange dieser Test fehlschlägt, ist die Veröffentlichung blockiert.
