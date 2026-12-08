@@ -221,8 +221,13 @@ async function main(): Promise<void> {
       assert(fixtures.wasRequested('adnet', '/ad.js'), 'unfiltered, as reported');
       // The new-tab page tells the user.
       const newTab = services.windows.windows[0]!.tabs[0]!;
-      const text = await waitFor(() => newTab.webContents?.executeJavaScript('document.body.innerText') as Promise<string>, 'new-tab text');
-      assert(/Filter|filter/.test(text), 'new-tab page mentions the filter state');
+      // The page asks for the status after it has rendered, so the notice is waited for rather than read once.
+      let text = '';
+      const shown = await waitFor(async () => {
+        text = String((await newTab.webContents?.executeJavaScript('document.body.innerText')) ?? '');
+        return /Filter|filter/.test(text);
+      }, 'filter notice on the new-tab page', 10_000).catch(() => false);
+      assert(shown, `new-tab page mentions the filter state (url ${newTab.webContents?.getURL()}, text: ${JSON.stringify(text.slice(0, 300))})`);
     });
   }
 

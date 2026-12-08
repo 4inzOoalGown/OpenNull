@@ -10,7 +10,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 
 - Unit-, Integrations- und Sicherheitstests: 152 von 152 bestanden (letzter Lauf nach allen Änderungen).
 - End-to-End-Tests: die im Text genannten Tests liefen einzeln bzw. als Suite während der Entwicklung erfolgreich; ein **vollständiger Lauf nach den letzten Änderungen steht aus**.
-- Startmodi, Lauf vom 8. Dezember 13:46 Uhr: `firststart-corrupt-cache` **bestanden**, `firststart-corrupt-baseline` **bestanden**, `firststart-timeout` **fehlgeschlagen** (siehe TEST-002). `firststart-hung-compiler` ist **noch nie ausgeführt**; BUG-015 gilt deshalb als «Korrektur umgesetzt, Nachprüfung offen».
+- Startmodi, Lauf vom 8. Dezember 13:46 Uhr: `firststart-corrupt-cache` **bestanden**, `firststart-corrupt-baseline` **bestanden**, `firststart-timeout` zunächst fehlgeschlagen, nach Korrektur des Tests **bestanden** (siehe TEST-002). `firststart-hung-compiler` ist **noch nie ausgeführt**; BUG-015 gilt deshalb als «Korrektur umgesetzt, Nachprüfung offen».
 - Die zweite vollständige Fehlersuche über die neuen Implementierungen steht aus.
 
 ## Übersicht
@@ -46,7 +46,7 @@ Spalte «in 0.1.0»: ob die veröffentlichte Version betroffen ist. «Prüfung»
 | MEAS-004 | Messwerkzeug lässt nach fehlgeschlagenem Start Browserprozesse laufen | mittel | – | behoben |
 | ENV-001 | GPU-Prozess stürzt beim Tonstart ab, wenn das Programm aus einem sehr langen Pfad läuft | hoch | ja (nur Entwicklungsumgebung) | Ursache eingegrenzt, offen |
 | TEST-001 | End-to-End-Tests hängen von verdeckten Fenstern auf dem Desktop ab | mittel | ja | behoben |
-| TEST-002 | `firststart-timeout`: Hinweis auf der Startseite wird nicht gefunden | mittel | – | **offen**, Ursache ungeklärt |
+| TEST-002 | `firststart-timeout`: Hinweis auf der Startseite wird nicht gefunden | niedrig | – | behoben (Fehler im Test) |
 
 ## Einzelheiten
 
@@ -146,7 +146,7 @@ Exitcode `0xC0000409` (Stack-Buffer-Overrun, «fail fast») im GPU-Prozess, soba
 - **Ursache:** Windows meldet verdeckte Fenster als «nicht sichtbar» (Occlusion), die Seite bekommt dann keine Eingaben. Der Popup-Test scheiterte, wenn andere Fenster darüber lagen.
 - **Korrektur:** Testprozesse schalten die Occlusion-Erkennung ab (nur Testumgebung). Zusätzlich prüft ein Test, dass Hintergrund-Tabs im Browser korrekt als verborgen gelten.
 
-### TEST-002 – `firststart-timeout` schlägt fehl (offen)
-- **Beobachtung:** Start ohne Basis und ohne erreichbare Listenserver. Die funktionalen Prüfungen bestehen (Seite wird nach dem gescheiterten Aktualisierungslauf sofort freigegeben, Status meldet «nicht bereit», Quelle «none», Fehlertext vorhanden). Die letzte Prüfung scheitert: im Text der Startseite im ersten Tab kommt «Filter» nicht vor, obwohl dort der Hinweis «Es sind noch keine Filterlisten geladen …» stehen müsste.
-- **Ursache:** nicht geklärt. Möglich sind ein Fehler im Test (Text wird gelesen, bevor die Seite den Status erhalten hat, oder der erste Tab ist nicht mehr die Startseite) oder ein echter Fehler (Hinweis erscheint in diesem Zustand nicht). Bis das geklärt ist, darf nicht behauptet werden, dass der Benutzer in diesem Fall auf der Startseite gewarnt wird.
-- **Status:** offen. Solange dieser Test fehlschlägt, ist die Veröffentlichung blockiert.
+### TEST-002 – `firststart-timeout` schlug fehl
+- **Beobachtung:** Start ohne Basis und ohne erreichbare Listenserver. Die funktionalen Prüfungen bestanden; die letzte scheiterte: im Text der Startseite fehlte der Hinweis «Es sind noch keine Filterlisten geladen …».
+- **Ursache:** Fehler im Test, nicht im Browser. Seit BUG-015 werden Seiten in diesem Zustand sofort freigegeben; der ganze Test dauert nur noch rund 250 ms. Der Test las den Seitentext einmal – zu diesem Zeitpunkt hatte die Startseite («OpenNull / Kontrollzentrum öffnen») den Filterstatus noch nicht erhalten.
+- **Korrektur:** Der Test wartet bis zu 10 s auf den Hinweis und meldet bei Fehlschlag Adresse und Text der Seite. **Ergebnis:** bestanden; der Hinweis erscheint.
