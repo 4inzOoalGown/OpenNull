@@ -7,151 +7,151 @@
       "name": "startup: window, trusted toolbar and new-tab page exist",
       "status": "pass",
       "detail": "",
-      "ms": 429
+      "ms": 206
     },
     {
       "name": "filters: lists downloaded, compiled in utility process, engines loaded",
       "status": "pass",
       "detail": "",
-      "ms": 51
+      "ms": 149
     },
     {
       "name": "filters: cached engines load without re-parsing lists",
       "status": "pass",
       "detail": "",
-      "ms": 3
+      "ms": 4
     },
     {
       "name": "page rendering: external page is displayed",
       "status": "pass",
       "detail": "",
-      "ms": 207
+      "ms": 173
     },
     {
       "name": "tabs: create, switch, pin, duplicate, move, close, reopen",
       "status": "pass",
       "detail": "",
-      "ms": 510
+      "ms": 513
     },
     {
       "name": "navigation: back, forward, reload, in-page link",
       "status": "pass",
       "detail": "",
-      "ms": 765
+      "ms": 764
     },
     {
       "name": "address bar: search vs. URL detection",
       "status": "pass",
       "detail": "",
-      "ms": 280
+      "ms": 262
     },
     {
       "name": "ad blocking: network requests (script, iframe, pixel, fetch, XHR)",
       "status": "pass",
       "detail": "",
-      "ms": 136
+      "ms": 138
     },
     {
       "name": "ad blocking: cosmetic filters hide static and dynamically inserted ads",
       "status": "pass",
       "detail": "",
-      "ms": 368
+      "ms": 364
     },
     {
       "name": "ad blocking: procedural filters (:has-text, :upward, :remove) incl. late content",
       "status": "pass",
       "detail": "",
-      "ms": 192
+      "ms": 181
     },
     {
       "name": "ad blocking: scriptlet runs before the first page script; redirect resource replaces script",
       "status": "pass",
       "detail": "",
-      "ms": 140
+      "ms": 143
     },
     {
       "name": "ad blocking: site exception disables blocking only for that site",
       "status": "pass",
       "detail": "",
-      "ms": 145
+      "ms": 138
     },
     {
       "name": "ad blocking: global switch off and on",
       "status": "pass",
       "detail": "",
-      "ms": 328
+      "ms": 324
     },
     {
       "name": "popup blocker: automatic popup blocked, click popup allowed, second popup per click blocked, ad target blocked",
       "status": "pass",
       "detail": "",
-      "ms": 5172
+      "ms": 5159
     },
     {
       "name": "redirect protection: explicit document rule shows a warning page with override",
       "status": "pass",
       "detail": "",
-      "ms": 148
+      "ms": 135
     },
     {
       "name": "dangerous site: blocked before loading, warning page, explicit override works",
       "status": "pass",
       "detail": "",
-      "ms": 358
+      "ms": 334
     },
     {
       "name": "look-alike domain warning",
       "status": "pass",
       "detail": "",
-      "ms": 58
+      "ms": 54
     },
     {
       "name": "tracking parameters are removed from navigations",
       "status": "pass",
       "detail": "",
-      "ms": 141
+      "ms": 136
     },
     {
       "name": "TLS: invalid certificate is rejected without override",
       "status": "pass",
       "detail": "",
-      "ms": 502
+      "ms": 452
     },
     {
       "name": "security: web page has no privileged globals and cannot reach internal or file URLs",
       "status": "pass",
       "detail": "",
-      "ms": 961
+      "ms": 946
     },
     {
       "name": "security: IPC is refused for untrusted senders, wrong scopes and invalid arguments",
       "status": "pass",
       "detail": "",
-      "ms": 338
+      "ms": 309
     },
     {
       "name": "security: internal pages enforce CSP and escape untrusted text (XSS)",
       "status": "pass",
       "detail": "",
-      "ms": 767
+      "ms": 747
     },
     {
       "name": "private window: storage, cookies and history are isolated and discarded",
       "status": "pass",
       "detail": "",
-      "ms": 578
+      "ms": 610
     },
     {
       "name": "history and bookmarks are recorded and searchable",
       "status": "pass",
       "detail": "",
-      "ms": 139
+      "ms": 141
     },
     {
       "name": "settings persist in the database",
       "status": "pass",
       "detail": "",
-      "ms": 469
+      "ms": 480
     },
     {
       "name": "downloads: file saved, executable held for confirmation, traversal name neutralised",
@@ -163,49 +163,55 @@
       "name": "permissions: prompt appears, decision is enforced, device APIs are denied",
       "status": "pass",
       "detail": "",
-      "ms": 233
+      "ms": 234
     },
     {
       "name": "filter lists: update, corrupted download keeps working rules, rollback",
       "status": "pass",
       "detail": "",
-      "ms": 344
+      "ms": 361
     },
     {
       "name": "custom rules: validation and effect",
       "status": "pass",
       "detail": "",
-      "ms": 101
+      "ms": 103
     },
     {
       "name": "tab hibernation and wake-up; session is saved",
       "status": "pass",
       "detail": "",
-      "ms": 429
+      "ms": 425
+    },
+    {
+      "name": "session restore reopens the saved tabs and loads only the active one",
+      "status": "pass",
+      "detail": "",
+      "ms": 436
     },
     {
       "name": "renderer crash is contained and recoverable",
       "status": "pass",
       "detail": "",
-      "ms": 480
+      "ms": 462
     },
     {
       "name": "find in page, zoom and PDF export",
       "status": "pass",
       "detail": "",
-      "ms": 184
+      "ms": 190
     },
     {
       "name": "internal pages render without console errors",
       "status": "pass",
       "detail": "",
-      "ms": 5911
+      "ms": 5866
     },
     {
       "name": "toolbar UI: shield menu and state stay in sync",
       "status": "pass",
       "detail": "",
-      "ms": 514
+      "ms": 465
     }
   ]
 }

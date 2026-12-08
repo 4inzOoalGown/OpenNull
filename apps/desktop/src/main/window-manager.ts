@@ -221,12 +221,12 @@ export class WindowManager {
   }
 
   /** Opens the initial windows: restored session, crash recovery or a fresh window. */
-  openInitialWindows(extraUrls: string[]): void {
+  openInitialWindows(extraUrls: string[], options: { restore?: boolean } = {}): void {
     const settings = this.services.settings.get();
     this.previousRunCrashed = this.services.kv.get(CLEAN_EXIT_KEY) === '0';
     this.services.kv.set(CLEAN_EXIT_KEY, '0');
     const saved = this.services.kv.getJson<SavedSession>(SESSION_KEY);
-    const shouldRestore = settings.general.restoreSession || this.previousRunCrashed;
+    const shouldRestore = options.restore !== false && (settings.general.restoreSession || this.previousRunCrashed);
     let opened = 0;
     if (shouldRestore && saved && Array.isArray(saved.windows)) {
       for (const w of saved.windows.slice(0, 10)) {

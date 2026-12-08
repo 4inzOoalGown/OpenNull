@@ -63,6 +63,7 @@ Details: [docs/BUILD.md](docs/BUILD.md).
 
 Adressen beim Start übergeben: `OpenNull.exe https://example.org` öffnet eine Adresse. Mehrere Adressen müssen hinter
 `--` stehen (`OpenNull.exe -- https://a.example https://b.example`); Electron beendet sich sonst aus Sicherheitsgründen.
+Mit `--no-session-restore` startet der Browser ohne die Tabs der letzten Sitzung.
 
 ## Aufbau
 

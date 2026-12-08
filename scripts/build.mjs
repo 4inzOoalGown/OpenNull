@@ -35,7 +35,11 @@ const common = {
 await Promise.all([
   esbuild({ ...common, entryPoints: [join(app, 'src/main/main.ts'), join(app, 'src/main/filter-worker.ts')], outdir: join(dist, 'main') }),
   esbuild({ ...common, target: 'chrome140', entryPoints: [join(app, 'src/preload/content.ts'), join(app, 'src/preload/internal.ts')], outdir: join(dist, 'preload') }),
-  withE2e ? esbuild({ ...common, entryPoints: [join(root, 'tests/e2e/runner.ts'), join(root, 'tests/e2e/live.ts'), join(root, 'tests/performance/bench.ts')], outdir: join(dist, 'e2e') }) : Promise.resolve(),
+  // Named entries keep the output flat (dist/e2e/<name>.cjs) although the sources live in different folders;
+  // the bundles locate preloads and renderer files relative to their own directory.
+  withE2e
+    ? esbuild({ ...common, entryPoints: { runner: join(root, 'tests/e2e/runner.ts'), live: join(root, 'tests/e2e/live.ts'), bench: join(root, 'tests/performance/bench.ts') }, outdir: join(dist, 'e2e') })
+    : Promise.resolve(),
 ]);
 
 await viteBuild({ configFile: join(app, 'vite.config.mts'), mode: production ? 'production' : 'development', logLevel: 'warn' });

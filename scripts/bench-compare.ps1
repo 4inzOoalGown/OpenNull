@@ -32,7 +32,8 @@ function Stop-Profile([string]$ProfileDir) {
 function Start-Browser([string]$Path, [string]$ProfileDir, [string[]]$PageUrls) {
   # Electron refuses to start when anything follows a URL argument (protection against argument
   # injection through protocol links). URLs therefore go after the "--" separator, which Chromium accepts too.
-  $arguments = @("--user-data-dir=`"$ProfileDir`"", '--no-first-run', '--no-default-browser-check')
+  # --no-session-restore: this browser reopens the previous tabs by default (Edge does not), which would add tabs to every run.
+  $arguments = @("--user-data-dir=`"$ProfileDir`"", '--no-first-run', '--no-default-browser-check', '--no-session-restore')
   if ($PageUrls.Count -gt 0) { $arguments += @('--') + $PageUrls }
   return Start-Process -FilePath $Path -ArgumentList $arguments -PassThru
 }

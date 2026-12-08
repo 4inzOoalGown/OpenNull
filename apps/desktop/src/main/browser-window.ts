@@ -106,12 +106,10 @@ export class BrowserWindowController {
 
     if (init.restore && init.restore.tabs.length > 0) {
       this.groups = init.restore.groups;
-      init.restore.tabs.forEach((tabInit, i) => {
-        const active = i === init.restore!.activeIndex;
-        // Only the visible tab is loaded; the others wake up when selected.
-        this.createTab({ ...tabInit, discarded: !active, background: !active });
-      });
-      if (!this.activeTab && this.tabs[0]) this.activateTab(this.tabs[0]);
+      // Every tab starts asleep; only the one that becomes visible is loaded.
+      const created = init.restore.tabs.map((tabInit) => this.createTab({ ...tabInit, discarded: true, activate: false }));
+      const active = created[init.restore.activeIndex] ?? created[0];
+      if (active) this.activateTab(active);
     } else if (!init.empty) {
       const urls = init.urls?.length ? init.urls : [undefined];
       urls.forEach((url, i) => this.createTab({ url, background: i > 0 }));
@@ -219,7 +217,7 @@ export class BrowserWindowController {
 
   // ----------------------------------------------------------------- tabs
 
-  createTab(init: TabInit & { background?: boolean; index?: number; openerTab?: Tab }): Tab {
+  createTab(init: TabInit & { background?: boolean; index?: number; openerTab?: Tab; activate?: boolean }): Tab {
     const tab = new Tab(this.services, this, init);
     let index = init.index ?? this.tabs.length;
     if (init.index === undefined && init.openerTab) index = this.tabs.indexOf(init.openerTab) + 1;
@@ -227,7 +225,7 @@ export class BrowserWindowController {
     if (init.openerTab?.groupId && tab.groupId === null) tab.groupId = init.openerTab.groupId;
     this.tabs.splice(Math.max(0, Math.min(index, this.tabs.length)), 0, tab);
     this.normalizeOrder();
-    if (!init.background || !this.activeTab) this.activateTab(tab);
+    if (init.activate !== false && (!init.background || !this.activeTab)) this.activateTab(tab);
     this.scheduleStatePush();
     this.services.windows.markSessionDirty();
     return tab;

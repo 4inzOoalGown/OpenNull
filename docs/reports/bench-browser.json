@@ -1,0 +1,148 @@
+{
+  "date": "2026-12-08T00:51:46.524Z",
+  "electron": "45.6.1",
+  "chromium": "156.0.8078.129",
+  "soak": {
+    "method": "300 cycles of opening a tab, loading a local page and closing it; memory read after a 3 s pause",
+    "cycles": 300,
+    "seconds": 40,
+    "loadFailures": 0,
+    "tabsBefore": 2,
+    "tabsLeftOpen": 2,
+    "checkpoints": [
+      {
+        "cycle": 0,
+        "mainRssMb": 231,
+        "totalMb": 1344,
+        "processes": 8
+      },
+      {
+        "cycle": 100,
+        "mainRssMb": 183,
+        "totalMb": 1357,
+        "processes": 8
+      },
+      {
+        "cycle": 200,
+        "mainRssMb": 177,
+        "totalMb": 1226,
+        "processes": 8
+      },
+      {
+        "cycle": 300,
+        "mainRssMb": 183,
+        "totalMb": 1251,
+        "processes": 8
+      }
+    ],
+    "mainProcessGrowthMb": -48,
+    "totalGrowthMb": -93,
+    "processesBefore": 8,
+    "processesAfter": 8
+  },
+  "pageLoad": {
+    "method": "Navigation Timing loadEventEnd, HTTP cache cleared before every load, 3 loads per mode in alternating order, cookie-less profile (consent dialogs shown)",
+    "rows": [
+      {
+        "url": "https://de.wikipedia.org/wiki/Webbrowser",
+        "loadMsProtectedMedian": 246,
+        "loadMsUnprotectedMedian": 225,
+        "runsProtected": [
+          534,
+          228,
+          246
+        ],
+        "runsUnprotected": [
+          184,
+          227,
+          225
+        ],
+        "transferKbProtectedMedian": 349,
+        "transferKbUnprotectedMedian": 349,
+        "requestsBlocked": 1
+      },
+      {
+        "url": "https://www.spiegel.de/",
+        "loadMsProtectedMedian": 380,
+        "loadMsUnprotectedMedian": 336,
+        "runsProtected": [
+          872,
+          375,
+          380
+        ],
+        "runsUnprotected": [
+          335,
+          349,
+          336
+        ],
+        "transferKbProtectedMedian": 386,
+        "transferKbUnprotectedMedian": 386,
+        "requestsBlocked": 4
+      },
+      {
+        "url": "https://www.chip.de/",
+        "loadMsProtectedMedian": 353,
+        "loadMsUnprotectedMedian": 353,
+        "runsProtected": [
+          658,
+          353,
+          351
+        ],
+        "runsUnprotected": [
+          580,
+          353,
+          326
+        ],
+        "transferKbProtectedMedian": 464,
+        "transferKbUnprotectedMedian": 464,
+        "requestsBlocked": 4
+      },
+      {
+        "url": "https://www.theguardian.com/international",
+        "loadMsProtectedMedian": 591,
+        "loadMsUnprotectedMedian": 403,
+        "runsProtected": [
+          801,
+          591,
+          424
+        ],
+        "runsUnprotected": [
+          390,
+          403,
+          417
+        ],
+        "transferKbProtectedMedian": 497,
+        "transferKbUnprotectedMedian": 497,
+        "requestsBlocked": 12
+      },
+      {
+        "url": "https://www.20min.ch/",
+        "loadMsProtectedMedian": 749,
+        "loadMsUnprotectedMedian": 821,
+        "runsProtected": [
+          984,
+          749,
+          743
+        ],
+        "runsUnprotected": [
+          821,
+          714,
+          888
+        ],
+        "transferKbProtectedMedian": 2335,
+        "transferKbUnprotectedMedian": 2406,
+        "requestsBlocked": 7
+      }
+    ]
+  },
+  "video": {
+    "method": "Sum of percentCPUUsage of all browser processes (100 = one logical core), sampled once per second for 30 s of playback",
+    "cpuPercentMean": 15.3,
+    "cpuPercentMax": 20.5,
+    "logicalCores": 8,
+    "resolution": "1280x720",
+    "droppedFrames": 588,
+    "totalFrames": 1934,
+    "memoryMb": 1520
+  }
+}

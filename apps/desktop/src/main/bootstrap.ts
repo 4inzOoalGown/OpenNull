@@ -162,6 +162,7 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
 
   services.adblock.start();
   services.windows.startHibernation();
-  if (!options.noInitialWindows) services.windows.openInitialWindows(urlsFromArgv(process.argv));
+  // `--no-session-restore` starts with a clean window (troubleshooting, measurements).
+  if (!options.noInitialWindows) services.windows.openInitialWindows(urlsFromArgv(process.argv), { restore: !app.commandLine.hasSwitch('no-session-restore') });
   return services;
 }

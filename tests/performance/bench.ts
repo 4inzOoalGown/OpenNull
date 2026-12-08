@@ -141,6 +141,7 @@ async function soak(): Promise<void> {
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const url = `http://soak.localhost:${(server.address() as AddressInfo).port}/`;
   const cycles = 300;
+  const tabsBefore = win().tabs.length;
   const checkpoints: { cycle: number; mainRssMb: number; totalMb: number; processes: number }[] = [];
   const snapshot = (cycle: number) => checkpoints.push({ cycle, mainRssMb: Math.round(process.memoryUsage().rss / 1048576), totalMb: totalMemoryMb(), processes: app.getAppMetrics().length });
   // Warm-up, so one-time allocations are not counted as growth.
@@ -168,7 +169,7 @@ async function soak(): Promise<void> {
   const last = checkpoints[checkpoints.length - 1]!;
   report.soak = {
     method: `${cycles} cycles of opening a tab, loading a local page and closing it; memory read after a 3 s pause`,
-    cycles, seconds: Math.round((Date.now() - started) / 1000), loadFailures: failures, tabsLeftOpen: win().tabs.length,
+    cycles, seconds: Math.round((Date.now() - started) / 1000), loadFailures: failures, tabsBefore, tabsLeftOpen: win().tabs.length,
     checkpoints, mainProcessGrowthMb: last.mainRssMb - first.mainRssMb, totalGrowthMb: last.totalMb - first.totalMb, processesBefore: first.processes, processesAfter: last.processes,
   };
   console.log(`soak: ${JSON.stringify(report.soak)}`);
