@@ -34,5 +34,7 @@ export const PATHS = {
   /** Baseline manifest; inside the application archive, i.e. covered by its integrity check. */
   baselineManifest: join(DIST, 'assets', 'baseline-manifest.json'),
   baselineData: baselineDataDir(),
+  /** Cookie dialog rules (DuckDuckGo autoconsent, compact format); inside the application archive. */
+  consentRules: join(DIST, 'assets', 'autoconsent-rules.json'),
   torDir: torDir(),
 } as const;

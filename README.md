@@ -31,7 +31,7 @@ Name, Logo und Design sind vorläufig. Der Produktname steht an genau einer Stel
 | Filterlisten | 17 Listen im Katalog (EasyList, EasyPrivacy, EasyList Germany, uBlock-Listen, AdGuard, Peter Lowe, URLhaus, Phishing), automatische und manuelle Aktualisierung, eigene Listen und Regeln, Rollback, Prüfung manipulierter Dateien |
 | YouTube | Eigenes Modul; im Test wurde mit Schutz in 4 von 4 Videos keine Werbung angezeigt. Einschränkung: verzögerter Videostart, siehe unten |
 | Pop-ups | Fenster ohne Benutzeraktion, mehrere Fenster pro Klick und Ziele bei Werbenetzwerken werden blockiert; nachträgliche Freigabe im Schild-Menü |
-| Datenschutz | Tracking-Parameter, Global Privacy Control, Drittanbieter-Cookies (Stufe «Strikt»), WebRTC-IP-Schutz, private Fenster, keine Telemetrie |
+| Datenschutz | Tracking-Parameter, Global Privacy Control, Cookie-Banner automatisch ablehnen (nie zustimmen), Drittanbieter-Cookies (Stufe «Strikt»), WebRTC-IP-Schutz, private Fenster, keine Telemetrie |
 | Sicherheit | Sandbox und Prozessisolation, geprüfte IPC, HTTPS bevorzugt, Zertifikatsfehler ohne Umgehung, Listen gegen Schadsoftware und Phishing, Warnung vor täuschend ähnlichen Adressen, Berechtigungsverwaltung, Download-Schutz |
 | Browser | Tabs (anheften, stummschalten, gruppieren, verschieben, wiederherstellen, Ruhezustand), mehrere Fenster, Lesezeichen mit Import/Export, Verlauf, Downloads, Seitensuche, Zoom, Vollbild, Drucken, PDF-Export, Sitzungswiederherstellung |
 | Oberfläche | Schutz-Kontrollzentrum, Einstellungen mit 18 Bereichen, Taskmanager, helles und dunkles Farbschema, Deutsch und Englisch |
@@ -63,9 +63,9 @@ Geprüft am 9. Dezember 2026 auf Windows 11 x64 (Electron 45.6.1):
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` | ohne Fehler |
-| `npm test` (Unit-, Integrations- und Sicherheitstests) | 206 von 206 bestanden |
+| `npm test` (Unit-, Integrations- und Sicherheitstests) | 215 von 215 bestanden |
 | `npm run build` | erfolgreich |
-| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 90 von 90 bestanden |
+| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 98 von 98 bestanden |
 | Paketierung (`npm run dist`), signierte Pakete, Updates | nicht geprüft / nicht vorhanden |
 
 Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG_REPORT.md](docs/BUG_REPORT.md)):
@@ -99,6 +99,14 @@ Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG
   Geprüft mit 20 automatischen Tests gegen ein Ersatz-Tor (Lecks, DNS, WebRTC, Trennung, Abstürze) und einmal von Hand
   gegen das echte Tor-Netz. Dabei gefunden und behoben: ein DNS-Leck über `<link rel="dns-prefetch">` – DNS-Prefetching
   ist deshalb jetzt im ganzen Browser aus. Einzelheiten und offene Risiken in [docs/ONION.md](docs/ONION.md).
+- **Cookie-Banner automatisch ablehnen** (in allen Fenstern): Regeln von DuckDuckGo «autoconsent» wählen in Dialogen
+  bekannter Anbieter «Ablehnen» – nie «Akzeptieren»; ein Dialog, dessen einzige Schaltfläche zustimmt, bleibt stehen.
+  Dialoge, die die Filterlisten der Stufe «Strikt» (EasyList Cookie, AdGuard Annoyances) ausblenden, werden trotzdem
+  abgelehnt: Für jede Sichtbarkeitsprüfung werden die eigenen kosmetischen Regeln kurz herausgenommen, in einem
+  einzigen Skriptdurchlauf, sodass kein Bild ohne Filter gezeichnet wird. Das Schild-Menü zeigt, was auf der Seite
+  geschah, und erlaubt eine Ausnahme pro Webseite.
+- **Onion-Fenster «Strikt: nur anzeigen»:** keine Cookies (weder gesendet noch gespeichert), kein JavaScript, kein
+  Webspeicher. Einschalten löscht die bisherigen Onion-Daten und baut offene Onion-Seiten sofort ohne Skripte neu auf.
 
 ## Installation
 

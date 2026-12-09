@@ -18,6 +18,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer as createHttpServer, type IncomingMessage, type ServerResponse } from 'node:http';
 import { connect, createServer, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
+import { complianzPage } from './consent-pages.js';
 
 const mode = process.env.FAKE_TOR_MODE ?? 'ok';
 const logFile = process.env.FAKE_TOR_LOG ?? '';
@@ -74,6 +75,10 @@ const world = createHttpServer((req: IncomingMessage, res: ServerResponse) => {
     if (url.pathname === '/cookie') return send(200, 'text/html; charset=utf-8', page('Cookie', 'cookie set'), { 'Set-Cookie': 'onion_sid=tor123; Path=/' });
     if (url.pathname === '/js') return send(200, 'text/html; charset=utf-8', page('Script', '<script>fetch("/js-ran")</script>script page'));
     if (url.pathname === '/js-ran') return send(204, 'text/plain', '');
+    if (url.pathname === '/storage-check') return send(200, 'text/html; charset=utf-8', page('Storage check', '<script>fetch("/storage-value/" + (localStorage.getItem("where") ?? "none"))</script>checked'));
+    if (url.pathname.startsWith('/storage-value/')) return send(204, 'text/plain', '');
+    if (url.pathname === '/consent') return send(200, 'text/html; charset=utf-8', complianzPage(false));
+    if (url.pathname.startsWith('/consent-answer/')) return send(204, 'text/plain', '');
     if (url.pathname === '/storage') return send(200, 'text/html; charset=utf-8', page('Storage', '<script>localStorage.setItem("where", "onion")</script>stored'));
     if (url.pathname === '/webrtc')
       return send(

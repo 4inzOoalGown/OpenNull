@@ -8,7 +8,9 @@
 import { ipcRenderer, webFrame } from 'electron';
 import { DOMMonitor } from '@ghostery/adblocker-content';
 import { IPC_CONTENT_COLLAPSE, IPC_CONTENT_DOM, IPC_CONTENT_INIT, type ContentInit } from '@browser/shared';
+import { startConsent } from './consent.js';
 import { startExtendedRules } from './extended.js';
+import { UserStyles } from './user-styles.js';
 import { startYouTubeModule } from './youtube.js';
 
 /**
@@ -45,6 +47,8 @@ function boot(): void {
   // start, before any page script can ask to play. Frames never get it.
   if (init.autoplay && window.top === window) void webFrame.executeJavaScript('void 0', true).catch(() => undefined);
 
+  const styles = new UserStyles();
+
   if (init.active) {
     ipcRenderer.on(IPC_CONTENT_COLLAPSE, (_event, urls: unknown) => {
       // The element may be inserted a moment after its request was decided.
@@ -60,7 +64,7 @@ function boot(): void {
 ${script}
 } catch (e) {}`).catch(() => undefined);
     }
-    if (init.styles) webFrame.insertCSS(init.styles, { cssOrigin: 'user' });
+    styles.insert(init.styles);
     if (init.extended.length > 0) startExtendedRules(init.extended);
 
     if (init.observeDom) {
@@ -74,8 +78,8 @@ ${script}
         pending = null;
         if (!features) return;
         ipcRenderer.invoke(IPC_CONTENT_DOM, features).then(
-          (styles: unknown) => {
-            if (typeof styles === 'string' && styles) webFrame.insertCSS(styles, { cssOrigin: 'user' });
+          (css: unknown) => {
+            if (typeof css === 'string') styles.insert(css);
           },
           () => undefined,
         );
@@ -99,6 +103,7 @@ ${script}
   }
 
   if (init.youtube) startYouTubeModule(init.youtube);
+  if (init.consent) startConsent(styles);
 }
 
 boot();

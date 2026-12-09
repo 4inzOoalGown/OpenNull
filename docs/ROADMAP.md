@@ -50,7 +50,6 @@ Stand nach Version 0.1.0. Reihenfolge innerhalb der Abschnitte nach Priorität.
 - **Leseansicht**, PDF-Anzeige mit eigener Werkzeugleiste, Druckvorschau.
 - **Synchronisierung** nur Ende-zu-Ende-verschlüsselt und nur auf ausdrücklichen Wunsch.
 - **Bildschirmfreigabe und Geräte-APIs** mit sicherem Auswahldialog.
-- **Cookie-Banner:** automatisches Ablehnen (nicht nur Ausblenden), wo es zuverlässig geht.
 - **Widevine:** nur über eine lizenzierte Electron-Variante (castLabs) möglich; rechtlich und technisch prüfen.
 
 ## Technik

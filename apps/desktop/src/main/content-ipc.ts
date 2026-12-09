@@ -4,9 +4,10 @@ import {
   type ContentInit, type SponsorSegment,
 } from '@browser/shared';
 import { buildLookupUrl, isValidVideoId, parseLookupResponse } from '@browser/privacy-engine';
+import { consentWanted } from './consent.js';
 import type { Services } from './services.js';
 
-const INACTIVE: ContentInit = { active: false, styles: '', scripts: [], extended: [], observeDom: false, youtube: null, autoplay: false };
+const INACTIVE: ContentInit = { active: false, styles: '', scripts: [], extended: [], observeDom: false, youtube: null, autoplay: false, consent: false };
 const MAX_FEATURES = 4000;
 type SegmentCache = Map<string, { time: number; segments: SponsorSegment[] }>;
 const segmentCaches: Record<BrowsingScope, SegmentCache> = { normal: new Map(), private: new Map(), onion: new Map() };
@@ -58,14 +59,15 @@ export function installContentIpc(services: Services): void {
           : null;
       // Only the top-level document of an allowed site; never a frame, whatever page it is embedded in.
       const autoplay = isMainFrame && settings.tabs.blockAutoplay && siteAllowsAutoplay(pageHost, site);
+      const consent = consentWanted(settings, site, tab);
       if (!active || !engines) {
-        event.returnValue = { ...INACTIVE, youtube, autoplay } satisfies ContentInit;
+        event.returnValue = { ...INACTIVE, youtube, autoplay, consent } satisfies ContentInit;
         return;
       }
       const wantStyles = settings.adblock.cosmetic && site.cosmetic !== false;
       const wantScripts = settings.adblock.scriptlets && site.scriptlets !== false;
       const cosmetics = engines.content.getInitialCosmetics(href, { styles: wantStyles, scriptlets: wantScripts });
-      event.returnValue = { active: cosmetics.active, styles: cosmetics.styles, scripts: cosmetics.scripts, extended: cosmetics.extended.slice(0, 500), observeDom: cosmetics.active && wantStyles, youtube, autoplay } satisfies ContentInit;
+      event.returnValue = { active: cosmetics.active, styles: cosmetics.styles, scripts: cosmetics.scripts, extended: cosmetics.extended.slice(0, 500), observeDom: cosmetics.active && wantStyles, youtube, autoplay, consent } satisfies ContentInit;
     } catch (error) {
       console.error('[content] init failed', error);
       event.returnValue = INACTIVE;

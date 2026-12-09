@@ -168,6 +168,22 @@ async function capture(wc: Electron.WebContents | undefined, name: string): Prom
   }
 }
 
+/** Computed `display` of an element, read over the DevTools protocol – works with page scripts switched off. */
+async function displayOf(wc: Electron.WebContents, selector: string): Promise<string> {
+  wc.debugger.attach('1.3');
+  try {
+    await wc.debugger.sendCommand('DOM.enable');
+    await wc.debugger.sendCommand('CSS.enable');
+    const { root } = (await wc.debugger.sendCommand('DOM.getDocument')) as { root: { nodeId: number } };
+    const { nodeId } = (await wc.debugger.sendCommand('DOM.querySelector', { nodeId: root.nodeId, selector })) as { nodeId: number };
+    if (!nodeId) return 'missing';
+    const { computedStyle } = (await wc.debugger.sendCommand('CSS.getComputedStyleForNode', { nodeId })) as { computedStyle: { name: string; value: string }[] };
+    return computedStyle.find((p) => p.name === 'display')?.value ?? '';
+  } finally {
+    wc.debugger.detach();
+  }
+}
+
 function closeOnionWindows(): void {
   for (const window of onionWindows()) window.win.close();
 }
@@ -406,6 +422,79 @@ async function connectedTests(): Promise<void> {
     await waitFor(() => ran() > before, 'script runs again');
     // Normal windows are not affected by the Onion setting at any time.
     equal(services.settings.get().onion.javascript, true, 'setting restored');
+  });
+
+  await test('cookie dialogs: rejected in Onion windows too, the answer travels through Tor', async () => {
+    const since = mark();
+    await loadPlainHttp(tab, 'http://site.tortest/consent');
+    await waitFor(() => logSince(since).some((e) => e.type === 'http' && e.path?.startsWith('/consent-answer/')), 'an answer from the page');
+    await sleep(400);
+    equal(logSince(since).filter((e) => e.type === 'http' && e.path?.startsWith('/consent-answer/')).map((e) => e.path), ['/consent-answer/deny'], 'answers');
+    await waitFor(() => tab.cookieBanner?.state === 'rejected', 'result recorded for the Onion tab');
+    equal(leakHits(), [], 'nothing reached the test machine directly');
+  });
+
+  await test('strict "display only": no cookie in either direction, no script, no web storage; earlier Onion data is deleted and open pages lose their scripts at once', async () => {
+    const http = (since: number, path: string) => logSince(since).filter((e) => e.type === 'http' && e.host === 'site.tortest' && e.path === path);
+    const setStrict = (strict: boolean) => services.updateSettings({ ...services.settings.get(), onion: { ...services.settings.get().onion, strict } });
+    try {
+      // Before: a cookie and web storage exist, and the open page runs its script.
+      await loadPlainHttp(tab, 'http://site.tortest/cookie');
+      await loadPlainHttp(tab, 'http://site.tortest/storage');
+      assert((await cookieNames(window.session)).some((c) => c.endsWith(':onion_sid')), 'cookie stored before');
+      let since = mark();
+      await loadPlainHttp(tab, 'http://site.tortest/js');
+      await waitFor(() => http(since, '/js-ran').length > 0, 'script runs before');
+
+      since = mark();
+      const viewBefore = tab.webContents;
+      setStrict(true);
+      await waitFor(() => tab.webContents !== viewBefore && tab.webContents !== null, 'the open Onion page is rebuilt at once');
+      await settle(tab);
+      await waitFor(() => cookieNames(window.session).then((c) => c.length === 0), 'earlier cookies deleted');
+      await waitFor(() => http(since, '/js').length > 0, 'the page loads again');
+      await sleep(800);
+      equal(http(since, '/js-ran').length, 0, 'no script ran after switching on');
+
+      // Cookies: a cookie in the jar is not sent, a cookie from the site is not kept.
+      await window.session.cookies.set({ url: 'http://site.tortest/', name: 'planted', value: '1' });
+      since = mark();
+      await loadPlainHttp(tab, 'http://site.tortest/cookie');
+      equal(http(since, '/cookie').map((e) => e.cookie), [''], 'Cookie header the site received');
+      await window.session.cookies.remove('http://site.tortest/', 'planted');
+      await sleep(200);
+      equal(await cookieNames(window.session), [], 'Set-Cookie not stored');
+
+      // The content blocker keeps working without page scripts: network rule and cosmetic rule.
+      since = mark();
+      await loadPlainHttp(tab, 'http://site.tortest/');
+      equal(socksSince(since).filter((e) => e.host === 'adnet.tortest').length, 0, 'ad host never contacted in strict mode');
+      equal(await displayOf(tab.webContents!, '#banner'), 'none', 'cosmetic filter hides the banner in strict mode');
+
+      // No dialog handling either: there is nothing to keep an answer in.
+      since = mark();
+      await loadPlainHttp(tab, 'http://site.tortest/consent');
+      await sleep(2500);
+      equal(logSince(since).filter((e) => e.type === 'http' && e.path?.startsWith('/consent-answer/')).length, 0, 'no answer to the cookie dialog');
+      equal(tab.cookieBanner, null, 'nothing recorded');
+
+      // Storage: the page that writes it runs no script; checked from outside strict mode afterwards.
+      await loadPlainHttp(tab, 'http://site.tortest/storage');
+      await capture(tab.webContents ?? undefined, 'strict');
+      // Switching strict mode off reloads the open page with scripts – leave the storage page first.
+      await loadPlainHttp(tab, 'http://site.tortest/cookie');
+    } finally {
+      setStrict(false);
+    }
+    await settle(tab);
+    const since = mark();
+    await loadPlainHttp(tab, 'http://site.tortest/storage-check');
+    await waitFor(() => logSince(since).some((e) => e.type === 'http' && e.path?.startsWith('/storage-value/')), 'storage check ran');
+    equal(logSince(since).filter((e) => e.path?.startsWith('/storage-value/')).map((e) => e.path), ['/storage-value/none'], 'web storage after strict mode (earlier value deleted, nothing written)');
+    // Off again: cookies work as before.
+    await loadPlainHttp(tab, 'http://site.tortest/cookie');
+    assert((await cookieNames(window.session)).some((c) => c.endsWith(':onion_sid')), 'cookies stored again once strict mode is off');
+    equal(leakHits(), [], 'nothing reached the test machine directly');
   });
 
   await test('letterboxing: the page area is rounded to 200 × 100 px steps', async () => {

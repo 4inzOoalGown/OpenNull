@@ -1,7 +1,7 @@
 import { WebContentsView, type WebContents, type WebPreferences } from 'electron';
 import {
   BRANDING, GestureTracker, INTERNAL_PAGES, emptyCounts, isOnionHost, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
-  type BlockCounts, type BlockedPopup, type BrowsingScope, type ConnectionState, type GestureAction, type InterstitialInfo, type PageColors, type StatCategory, type TabState,
+  type BlockCounts, type BlockedPopup, type BrowsingScope, type ConnectionState, type CookieBannerResult, type GestureAction, type InterstitialInfo, type PageColors, type StatCategory, type TabState,
 } from '@browser/shared';
 import { checkContentNavigation, decidePopup, isAllowedBrowserInitiated, isCertificateError, isHttpsFallbackError } from '@browser/security-engine';
 import type { BrowserWindowController } from './browser-window.js';
@@ -101,8 +101,9 @@ export function webPreferencesFor(kind: 'web' | 'internal', services: Services, 
     nodeIntegrationInSubFrames: true,
     // Applies to tabs created after the setting changed.
     autoplayPolicy: services.settings.get().tabs.blockAutoplay ? 'document-user-activation-required' : 'no-user-gesture-required',
-    // Onion windows: scripts can be switched off (Tor Browser's "safest" level does the same).
-    javascript: window.isOnion ? services.settings.get().onion.javascript : true,
+    // Onion windows: scripts can be switched off (Tor Browser's "safest" level does the same);
+    // "display only" (onion.strict) switches them off whatever the JavaScript setting says.
+    javascript: window.isOnion ? services.settings.get().onion.javascript && !services.settings.get().onion.strict : true,
   };
 }
 
@@ -154,6 +155,8 @@ export class Tab {
   private gestureEndedAt = 0;
 
   readonly pageContext: PageContext;
+  /** What the cookie dialog handling reported for the current page (any frame). */
+  cookieBanner: CookieBannerResult | null = null;
 
   constructor(private readonly services: Services, public window: BrowserWindowController, init: TabInit) {
     this.url = init.url ?? '';
@@ -265,6 +268,11 @@ export class Tab {
     // A tab that is playing media is left alone; it picks the change up with its next navigation.
     if (!this.hasStalePreferences || this.mediaPlaying || this.audible) return;
     this.recreateWebView();
+  }
+
+  /** Like refreshStalePreferences, but now and in the background too – for changes that must hold at once. */
+  enforceCurrentPreferences(): void {
+    if (this.hasStalePreferences) this.recreateWebView();
   }
 
   /**
@@ -474,6 +482,17 @@ export class Tab {
 
   // ----------------------------------------------------------------- pipeline callbacks
 
+  /**
+   * A report of the cookie dialog handling. A later step of the same page only replaces an earlier
+   * one when it got further: a dialog found again after it was rejected changes nothing.
+   */
+  noteCookieBanner(result: CookieBannerResult): void {
+    const rank = { found: 0, failed: 1, hidden: 2, rejected: 3 } as const;
+    if (this.cookieBanner && rank[result.state] < rank[this.cookieBanner.state]) return;
+    this.cookieBanner = result;
+    this.window.scheduleStatePush();
+  }
+
   private recordBlocked(category: StatCategory): void {
     this.counts[category] += 1;
     this.window.scheduleStatePush();
@@ -538,6 +557,7 @@ export class Tab {
       this.clearInterstitial();
       this.counts = emptyCounts();
       this.blockedPopups = [];
+      this.cookieBanner = null;
       this.crashed = false;
       this.url = event.url;
       // Before the new document paints, so it does not flash in the wrong colours.
@@ -844,6 +864,7 @@ export class Tab {
       connection: this.connectionState(),
       pageColors: this.kind === 'web' && !this.interstitial ? this.pageColorsFor(this.url) : null,
       blocked: { ...this.counts },
+      cookieBanner: this.cookieBanner?.state ?? null,
     };
   }
 }

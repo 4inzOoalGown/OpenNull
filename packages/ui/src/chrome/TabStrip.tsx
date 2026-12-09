@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
 import { internalUrl, type TabGroup, type TabState, type WindowState } from '@browser/shared';
-import { call, useOnionStatus } from '../api.js';
+import { call, useOnionStatus, useSettings } from '../api.js';
 import { Icon } from '../icons.js';
 import { useT } from '../i18n.js';
 
@@ -121,12 +121,15 @@ export function TabStrip({ state, onEditGroup }: { state: WindowState; onEditGro
 function OnionChip() {
   const t = useT();
   const status = useOnionStatus();
+  const [settings] = useSettings();
   const phase = status?.phase ?? 'off';
   const label = phase === 'connected' ? t('onion.chip.connected') : phase === 'starting' ? t('onion.chip.starting', { n: status?.progress ?? 0 }) : t(`onion.chip.${phase}`);
+  const strict = settings?.onion.strict === true;
   return (
-    <button className={`private-chip onion-chip ${phase}`} title={t('onion.chip.title')} onClick={() => void call('tabs.create', { url: internalUrl('onion') })}>
+    <button className={`private-chip onion-chip ${phase}`} title={strict ? `${t('onion.chip.title')} · ${t('onion.chip.strictTitle')}` : t('onion.chip.title')} onClick={() => void call('tabs.create', { url: internalUrl('onion') })}>
       <Icon name="onion" size={13} />
       {label}
+      {strict && <span className="onion-chip-strict">{t('onion.chip.strict')}</span>}
     </button>
   );
 }

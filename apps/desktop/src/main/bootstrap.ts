@@ -6,6 +6,7 @@ import { createTextFetcher, type FetchText } from '@browser/filter-manager';
 import { BRANDING, isHttpUrl, type Settings } from '@browser/shared';
 import { AdblockService } from './adblock-service.js';
 import { AuthService } from './auth.js';
+import { ConsentRules, installConsentIpc } from './consent.js';
 import { installContentIpc } from './content-ipc.js';
 import { DownloadService } from './downloads.js';
 import { installApiIpc } from './ipc.js';
@@ -109,7 +110,13 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     if (youtubeChanged) services.youtube.onSettingsChanged(previous.youtube.disabledPatches);
     if (youtubeChanged || JSON.stringify(previous.adblock) !== JSON.stringify(saved.adblock)) services.adblock.onSettingsChanged();
     if (youtubeChanged) services.windows.broadcast('youtube-status', services.youtube.status());
-    if (previous.tabs.blockAutoplay !== saved.tabs.blockAutoplay || previous.onion.javascript !== saved.onion.javascript) services.windows.onWebPreferencesChanged();
+    if (previous.tabs.blockAutoplay !== saved.tabs.blockAutoplay || previous.onion.javascript !== saved.onion.javascript || previous.onion.strict !== saved.onion.strict) services.windows.onWebPreferencesChanged();
+    if (!previous.onion.strict && saved.onion.strict) {
+      // "Display only" has to hold for every open Onion page at once, not from its next load on:
+      // their scripts stop now, and what Onion pages stored before goes too.
+      for (const window of services.windows.windows) if (window.isOnion) for (const tab of window.tabs) tab.enforceCurrentPreferences();
+      void services.sessions.current('onion')?.clearStorageData().catch(() => undefined);
+    }
     if (previous.onion.letterboxing !== saved.onion.letterboxing) for (const window of services.windows.windows) if (window.isOnion) window.relayout();
     if (previous.appearance.forceDarkPages !== saved.appearance.forceDarkPages) services.windows.refreshPageColors();
     if (previous.privacy.webrtcPolicy !== saved.privacy.webrtcPolicy) {
@@ -154,6 +161,7 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
 
   installApiIpc(services);
   installContentIpc(services);
+  installConsentIpc(services, new ConsentRules(PATHS.consentRules));
 
   // ---- application-wide hardening
   app.on('web-contents-created', (_event, contents) => {

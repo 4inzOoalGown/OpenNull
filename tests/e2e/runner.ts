@@ -1132,6 +1132,112 @@ async function runRegressionTests(site: (path: string) => string): Promise<void>
   });
 
   await runAppearanceTests(site);
+  await runConsentTests(site);
+}
+
+// ------------------------------------------------------------------------------------------------
+
+/** Answers the fixture pages received since `since` (see tests/e2e/consent-pages.ts). */
+function consentAnswers(since: number): string[] {
+  return fixtures.hits.slice(since).filter((h) => h.startsWith('site/consent-answer/')).map((h) => h.slice('site/consent-answer/'.length));
+}
+
+async function runConsentTests(site: (path: string) => string): Promise<void> {
+  await test('cookie banners: a known dialog is answered with "reject", never with "accept"', async () => {
+    const since = fixtures.hits.length;
+    const started = Date.now();
+    const tab = await openTab(site('/consent.html'));
+    await waitFor(() => consentAnswers(since).length > 0, 'an answer from the page');
+    console.log(`      answered ${Date.now() - started} ms after the load started`);
+    await sleep(400);
+    equal(consentAnswers(since), ['deny'], 'answers');
+    await waitFor(() => tab.cookieBanner?.state === 'rejected', 'result recorded for the tab');
+    equal(tab.cookieBanner?.cmp, 'Complianz banner', 'rule');
+    equal(tab.toState().cookieBanner, 'rejected', 'tab state for the shield menu');
+    // Positive control of the render probe used below: this dialog was on screen until it was answered.
+    assert((await js<number>(tab, 'window.bannerShown')) > 0, 'the visible dialog was seen by the render probe');
+    const cookies = await services.sessions.web.cookies.get({ name: 'cmplz_choice' });
+    equal(cookies.map((c) => c.value), ['deny'], 'the site stored the refusal');
+    closeExtraTabs();
+  });
+
+  await test('cookie banners: a dialog hidden by a filter list is still rejected – and never shown on the way', async () => {
+    const since = fixtures.hits.length;
+    const tab = await openTab(site('/consent-filtered.html'));
+    await waitFor(() => consentAnswers(since).length > 0, 'an answer from the page');
+    await sleep(500);
+    equal(consentAnswers(since), ['deny'], 'answers');
+    const probe = await js<{ frames: number; shown: number; intersected: number; ad: number }>(tab, '({ frames: window.frames_, shown: window.bannerShown, intersected: window.bannerIntersected, ad: window.adShown })');
+    assert(probe.frames >= 10, `the page rendered (${probe.frames} frames)`);
+    equal(probe.shown, 0, 'rendering steps at which the hidden dialog was displayed');
+    equal(probe.intersected, 0, 'times the hidden dialog entered the viewport');
+    // The filters are taken out for each check: had any check lasted into a rendering step, this ad would have shown.
+    equal(probe.ad, 0, 'rendering steps at which the filtered ad was displayed');
+    // The filters were put back after each check: the cosmetic rule of the page still applies.
+    equal(await js<string>(tab, `getComputedStyle(document.getElementById('ad')).display`), 'none', 'other cosmetic filter still active');
+    await screenshot(tab, 'consent-filtered');
+    closeExtraTabs();
+  });
+
+  await test('cookie banners: a rule that rejects through the page’s own function runs it in the page', async () => {
+    const since = fixtures.hits.length;
+    const tab = await openTab(site('/consent-ncmp.html'));
+    await waitFor(() => consentAnswers(since).length > 0, 'an answer from the page');
+    await sleep(400);
+    equal(consentAnswers(since), ['ncmp-reject'], 'answers');
+    await waitFor(() => tab.cookieBanner?.state === 'rejected', 'result recorded');
+    equal(tab.cookieBanner?.cmp, 'consentmanager-ncmp', 'rule');
+    closeExtraTabs();
+  });
+
+  await test('cookie banners: a notice whose only button accepts is left alone', async () => {
+    const since = fixtures.hits.length;
+    const tab = await openTab(site('/consent-accept-only.html'));
+    await sleep(4000);
+    equal(consentAnswers(since), [], 'answers');
+    equal(tab.cookieBanner, null, 'nothing recorded');
+    assert((await js<number>(tab, 'window.bannerShown')) > 0, 'the notice is still there for the user to decide');
+    closeExtraTabs();
+  });
+
+  await test('cookie banners: switched off globally or for one site, dialogs are left alone', async () => {
+    try {
+      patchSettings((s) => ({ ...s, privacy: { ...s.privacy, rejectCookieBanners: false } }));
+      let since = fixtures.hits.length;
+      let tab = await openTab(site('/consent.html'));
+      await sleep(3000);
+      equal(consentAnswers(since), [], 'answers with the setting off');
+      equal(tab.cookieBanner, null, 'nothing recorded with the setting off');
+      closeExtraTabs();
+      patchSettings((s) => ({ ...s, privacy: { ...s.privacy, rejectCookieBanners: true } }));
+      services.siteSettings.set('site.localhost', { cookieBanners: false });
+      since = fixtures.hits.length;
+      tab = await openTab(site('/consent.html'));
+      await sleep(3000);
+      equal(consentAnswers(since), [], 'answers with the site exception');
+      services.siteSettings.remove('site.localhost');
+      since = fixtures.hits.length;
+      await navigate(tab, site('/consent.html'));
+      await waitFor(() => consentAnswers(since).includes('deny'), 'rejected again without the exception');
+    } finally {
+      patchSettings((s) => ({ ...s, privacy: { ...s.privacy, rejectCookieBanners: true } }));
+      services.siteSettings.remove('site.localhost');
+      closeExtraTabs();
+    }
+  });
+
+  await test('cookie banners: private windows reject as well, and keep the answer to themselves', async () => {
+    const since = fixtures.hits.length;
+    const privateWindow = services.windows.createWindow({ isPrivate: true, urls: [site('/consent-ncmp.html')] });
+    try {
+      await settle(privateWindow.activeTab!);
+      await waitFor(() => consentAnswers(since).includes('ncmp-reject'), 'rejected in the private window');
+      equal(consentAnswers(since).filter((a) => a !== 'ncmp-reject'), [], 'no other answer');
+      equal(privateWindow.activeTab!.cookieBanner?.state, 'rejected', 'result recorded in the private tab');
+    } finally {
+      privateWindow.win.close();
+    }
+  });
 }
 
 // ------------------------------------------------------------------------------------------------

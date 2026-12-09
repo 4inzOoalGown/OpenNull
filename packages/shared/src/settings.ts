@@ -37,6 +37,8 @@ export interface Settings {
     blockThirdPartyCookies: boolean;
     webrtcPolicy: WebRtcPolicy;
     clearDataOnExit: boolean;
+    /** Answer cookie consent dialogs with "reject" (DuckDuckGo autoconsent); never with "accept". */
+    rejectCookieBanners: boolean;
   };
   adblock: {
     enabled: boolean;
@@ -58,9 +60,10 @@ export interface Settings {
   permissions: { blockNotificationRequests: boolean };
   /**
    * OpenNull Onion. javascript: run scripts on pages in Onion windows. letterboxing: round the page
-   * area to steps of 200 × 100 px so the window size says less about the screen.
+   * area to steps of 200 × 100 px so the window size says less about the screen. strict: "display
+   * only" – no cookies in either direction, no JavaScript and with that no web storage.
    */
-  onion: { javascript: boolean; letterboxing: boolean };
+  onion: { javascript: boolean; letterboxing: boolean; strict: boolean };
   /** Hold the right mouse button and draw (see GESTURES). */
   mouse: { gestures: boolean };
   performance: { hardwareAcceleration: boolean };
@@ -90,6 +93,7 @@ export const DEFAULT_SETTINGS: Settings = {
     blockThirdPartyCookies: false,
     webrtcPolicy: 'public-only',
     clearDataOnExit: false,
+    rejectCookieBanners: true,
   },
   adblock: {
     enabled: true,
@@ -108,7 +112,7 @@ export const DEFAULT_SETTINGS: Settings = {
   youtube: { module: true, disabledPatches: [], diagnostics: false },
   security: { httpsFirst: true, blockDangerousSites: true, lookalikeWarning: true },
   permissions: { blockNotificationRequests: false },
-  onion: { javascript: true, letterboxing: true },
+  onion: { javascript: true, letterboxing: true, strict: false },
   mouse: { gestures: true },
   performance: { hardwareAcceleration: true },
   advanced: { filterLogging: false },
@@ -251,6 +255,7 @@ export function applyProtectionLevel(current: Settings, level: ProtectionLevel):
   next.popups.blockAdTargets = true;
   next.privacy.stripTrackingParams = true;
   next.privacy.sendGpc = true;
+  next.privacy.rejectCookieBanners = true;
   next.security.httpsFirst = true;
   next.security.blockDangerousSites = true;
   if (level === 'strict') {
@@ -282,8 +287,10 @@ export interface SiteSettings {
   autoplay?: boolean;
   /** false: show this site in its own colours although dark mode is forced for web pages. */
   darkMode?: boolean;
+  /** false: leave this site's cookie dialog alone (it may still be hidden by filter lists). */
+  cookieBanners?: boolean;
 }
-export const SITE_SETTING_KEYS = ['adblock', 'cosmetic', 'scriptlets', 'popups', 'stripTrackingParams', 'sponsorblock', 'autoplay', 'darkMode'] as const;
+export const SITE_SETTING_KEYS = ['adblock', 'cosmetic', 'scriptlets', 'popups', 'stripTrackingParams', 'sponsorblock', 'autoplay', 'darkMode', 'cookieBanners'] as const;
 
 /**
  * Sites whose whole purpose is playing the media the user just opened. With

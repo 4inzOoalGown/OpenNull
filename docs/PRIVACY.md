@@ -51,7 +51,7 @@ Der Profilordner steht unter Einstellungen › Browserinformationen. Die Datenba
 | Drittanbieter-Cookies blockieren | aus | an | über das Entfernen der Cookie-Kopfzeilen bei Drittanbieter-Anfragen; kann eingebettete Anmeldungen stören |
 | WebRTC | nur öffentliche Adresse | nur über Proxy | verhindert das Preisgeben lokaler IP-Adressen |
 | Verlauf | an | an | abschaltbar; private Fenster speichern nie |
-| Cookie-Banner | – | ausgeblendet | Ausblenden über Filterlisten bedeutet: **keine Einwilligung erteilt**. Der Browser klickt nie auf «Akzeptieren» |
+| Cookie-Banner | abgelehnt, wo eine Regel passt | abgelehnt, wo eine Regel passt; sonst oft ausgeblendet | Regeln von DuckDuckGo «autoconsent» (im Programm enthalten, keine Anfrage an DuckDuckGo) wählen in Dialogen bekannter Anbieter «Ablehnen». Es wird **nie** «Akzeptieren» gewählt; Dialoge, deren einzige Schaltfläche zustimmt, bleiben stehen. Ausblenden über Filterlisten («Strikt») bedeutet: keine Einwilligung erteilt. Auch ausgeblendete Dialoge werden abgelehnt. Abschaltbar in den Einstellungen und pro Webseite im Schild-Menü |
 
 ## Privater Modus
 

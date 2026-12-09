@@ -143,7 +143,14 @@ export function OnionPage() {
 
       <Section title={t('onion.settings')}>
         <Card>
-          <ToggleSetting label={t('onion.javascript')} desc={t('onion.javascript.desc')} checked={settings.onion.javascript} onChange={(javascript) => patch({ onion: { javascript } })} />
+          <ToggleSetting label={t('onion.strict')} desc={t('onion.strict.desc')} checked={settings.onion.strict} onChange={(strict) => patch({ onion: { strict } })} />
+          <ToggleSetting
+            label={t('onion.javascript')}
+            desc={settings.onion.strict ? t('onion.javascript.strict') : t('onion.javascript.desc')}
+            checked={settings.onion.javascript && !settings.onion.strict}
+            disabled={settings.onion.strict}
+            onChange={(javascript) => patch({ onion: { javascript } })}
+          />
           <ToggleSetting label={t('onion.letterboxing')} desc={t('onion.letterboxing.desc')} checked={settings.onion.letterboxing} onChange={(letterboxing) => patch({ onion: { letterboxing } })} />
         </Card>
       </Section>

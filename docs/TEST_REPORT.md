@@ -242,7 +242,23 @@ Ein Vergleich mit Edge unter identischen Bedingungen wurde hier nicht durchgefü
 Ladefehler: 0. Offene Tabs vorher/nachher: 2/2. Zuwachs im Hauptprozess: -48 MB,
 insgesamt: -93 MB. Das ist ein Kurztest über rund eine Minute; ein Dauertest über Stunden mit echten Webseiten steht aus.
 
-### 5.6 Nicht gemessen
+### 5.6 Kosten des automatischen Ablehnens von Cookie-Bannern (`BENCH_PARTS=consent npm run bench:browser`)
+
+Lokale Seite mit sechs Frames fremder Herkunft (eigene Prozesse), ohne Cookie-Dialog – der häufigste Fall, in dem
+nur gesucht und nichts gefunden wird. Einstellung abwechselnd aus und an, je 24 Ladevorgänge nach einem Aufwärmlauf;
+9. Dezember 2026, Windows 11 x64.
+
+| | aus | an |
+| --- | --- | --- |
+| Ladezeit bis `load`, Median (p10–p90) | 70,2 ms (66,5–81,6) | 81,4 ms (74,1–137,2) |
+| CPU-Zeit aller Seitenprozesse in den 3 s nach dem Laden, Median (p10–p90) | 116 ms (89–234) | 159 ms (128–296) |
+| lange Aufgaben (> 50 ms) auf der Seite | 0 | 0 |
+
+Ursachen: Das Content-Skript ist mit der Bibliothek 243 statt 42 KB gross; Kompilieren kostet in V8 2,4 statt 0,4 ms pro
+Frame (Median über 60 Läufe in Node). Dazu kommt pro Hauptseite die Übergabe der allgemeinen Regeln (908 Regeln,
+364 KB; eine Kopie mit `structuredClone` kostet in Node 3,3 ms im Median). Die Einstellung «aus» spart nur die Regeln, nicht das grössere Skript.
+
+### 5.7 Nicht gemessen
 
 - Ladezeiten und CPU-Auslastung im Vergleich mit einem anderen Browser.
 - Stabilität bei mehrstündiger Nutzung.

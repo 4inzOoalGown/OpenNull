@@ -85,14 +85,14 @@ export class RequestPipeline {
     });
     session.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {
       try {
-        callback(this.onBeforeSendHeaders(details));
+        callback(this.onBeforeSendHeaders(details, scope));
       } catch {
         callback({});
       }
     });
     session.webRequest.onHeadersReceived({ urls: ['<all_urls>'] }, (details, callback) => {
       try {
-        callback(this.onHeadersReceived(details));
+        callback(this.onHeadersReceived(details, scope));
       } catch {
         callback({});
       }
@@ -290,10 +290,12 @@ export class RequestPipeline {
     }
   }
 
-  private onBeforeSendHeaders(details: OnBeforeSendHeadersListenerDetails): BeforeSendResponse {
+  private onBeforeSendHeaders(details: OnBeforeSendHeadersListenerDetails, scope: BrowsingScope): BeforeSendResponse {
     const settings = this.services.settings.get();
     const headers = details.requestHeaders;
     let changed = false;
+    // Onion "display only": no cookie leaves the browser, whatever the cookie jar holds.
+    if (scope === 'onion' && settings.onion.strict) changed = dropHeader(headers, 'cookie') || changed;
     if (settings.privacy.sendGpc) {
       headers['Sec-GPC'] = '1';
       changed = true;
@@ -313,11 +315,13 @@ export class RequestPipeline {
     return changed ? { requestHeaders: headers } : {};
   }
 
-  private onHeadersReceived(details: OnHeadersReceivedListenerDetails): HeadersReceivedResponse {
+  private onHeadersReceived(details: OnHeadersReceivedListenerDetails, scope: BrowsingScope): HeadersReceivedResponse {
     const settings = this.services.settings.get();
     const headers = details.responseHeaders;
     if (!headers) return {};
     let changed = false;
+    // Onion "display only": no cookie is stored.
+    if (scope === 'onion' && settings.onion.strict) changed = dropHeader(headers, 'set-cookie') || changed;
     const isMain = details.resourceType === 'mainFrame';
     const isFrame = isMain || details.resourceType === 'subFrame';
     const ctx = this.lookupContext(details.webContentsId);
@@ -345,4 +349,16 @@ export class RequestPipeline {
     }
     return changed ? { responseHeaders: headers } : {};
   }
+}
+
+/** Removes every header called `name` (any spelling); true if one was there. */
+function dropHeader(headers: Record<string, unknown>, name: string): boolean {
+  let dropped = false;
+  for (const key of Object.keys(headers)) {
+    if (key.toLowerCase() === name) {
+      delete headers[key];
+      dropped = true;
+    }
+  }
+  return dropped;
 }

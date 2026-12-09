@@ -28,6 +28,7 @@
     "baseline": "node scripts/baseline.mjs"
   },
   "devDependencies": {
+    "@duckduckgo/autoconsent": "18.19.0",
     "@ghostery/adblocker": "^2.20.3",
     "@ghostery/adblocker-content": "^2.20.3",
     "@ghostery/adblocker-extended-selectors": "^2.20.3",

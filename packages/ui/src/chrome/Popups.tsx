@@ -9,7 +9,7 @@ export function ShieldPopup({ tab, onClose }: { tab: TabState; onClose: () => vo
   const lang = useLanguage();
   const [info, setInfo] = useState<SiteInfo | null>(null);
   const load = () => void call('site.getInfo', tab.id).then(setInfo);
-  useEffect(load, [tab.id, tab.url, tab.blocked.ads, tab.blocked.trackers, tab.blocked.popups]);
+  useEffect(load, [tab.id, tab.url, tab.blocked.ads, tab.blocked.trackers, tab.blocked.popups, tab.cookieBanner]);
   if (!info) return <div className="popup shield-popup" />;
 
   const isWeb = /^https?:/.test(info.url);
@@ -68,6 +68,12 @@ export function ShieldPopup({ tab, onClose }: { tab: TabState; onClose: () => vo
             {row('popups', t('shield.popupBlock'))}
             {row('stripTrackingParams', t('shield.params'))}
             {/(^|\.)youtube\.com$/.test(info.host) && row('sponsorblock', t('shield.sponsorblock'))}
+            {row('cookieBanners', t('shield.cookieBanners'), !info.cookieBanners.enabledGlobally || info.cookieBanners.unavailable)}
+            {info.cookieBanners.unavailable ? (
+              <p className="muted small">{t('shield.cookie.strict')}</p>
+            ) : (
+              info.cookieBanners.result && <p className="muted small cookie-banner-result">{t(`shield.cookie.${info.cookieBanners.result.state}`, { cmp: info.cookieBanners.result.cmp })}</p>
+            )}
             {info.autoplay.blockedGlobally && (
               <label className="shield-row" key="autoplay">
                 <span className="grow">{t('shield.autoplay')}</span>

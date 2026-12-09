@@ -53,6 +53,8 @@ await Promise.all([
 // baseline was built (npm run baseline), its manifest. The baseline's data files stay outside.
 mkdirSync(join(dist, 'assets'), { recursive: true });
 copyFileSync(join(app, 'assets', 'scriptlets', 'resources.json'), join(dist, 'assets', 'scriptlets.json'));
+// Cookie dialog rules of the pinned autoconsent version; the same package's code runs them (content preload).
+copyFileSync(join(root, 'node_modules', '@duckduckgo', 'autoconsent', 'rules', 'compact-rules.json'), join(dist, 'assets', 'autoconsent-rules.json'));
 const baselineManifest = join(app, 'baseline', 'manifest.json');
 if (existsSync(baselineManifest)) copyFileSync(baselineManifest, join(dist, 'assets', 'baseline-manifest.json'));
 else if (production) throw new Error('production build without filter baseline – run "npm run baseline" first');

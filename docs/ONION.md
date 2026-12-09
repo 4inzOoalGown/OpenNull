@@ -98,6 +98,15 @@ sondern zum Öffnen in einem Onion-Fenster angeboten.
 - `Accept-Language: en-US,en;q=0.9` für alle statt der Systemsprache.
 - Letterboxing: Die Seite sieht eine auf 200 × 100 px gerundete Grösse (höchstens 1400 × 900).
 - JavaScript lässt sich im Panel für Onion-Fenster abschalten.
+- **«Strikt: nur anzeigen»** (Schalter im Panel, standardmässig aus): keine Cookies in beide Richtungen
+  (`Cookie` wird aus jeder Anfrage, `Set-Cookie` aus jeder Antwort der Onion-Sitzung entfernt), kein JavaScript und
+  damit kein Webspeicher (`localStorage`, IndexedDB, Service Worker usw. sind nur über Skripte erreichbar). Beim
+  Einschalten werden alle offenen Onion-Seiten sofort ohne Skripte neu aufgebaut – auch Tabs im Hintergrund und
+  solche, die Medien abspielen – und die bisherigen Daten der Onion-Sitzung gelöscht. Was es **nicht** tut: Bilder,
+  Schriften und CSS laden weiter (CSS kann ohne Skripte einzelne Merkmale verraten), Formulare lassen sich weiter
+  absenden (ohne Cookies). Es ist nicht dasselbe wie die Stufe «Am sichersten» des Tor Browsers.
+- Cookie-Dialoge werden wie in allen Fenstern abgelehnt (DuckDuckGo autoconsent); die Antwort geht über Tor. Mit
+  «Strikt: nur anzeigen» ist das aus – ohne Cookies und Skripte gibt es nichts zu beantworten und nichts zu speichern.
 - SponsorBlock-Anfragen (die über die direkte Browser-Verbindung gingen) sind in Onion-Fenstern abgeschaltet;
   Suchvorschläge sind in privaten und Onion-Fenstern ohnehin aus.
 - DNS-Prefetching ist im ganzen Browser aus (`--blink-settings=dnsPrefetchingEnabled=false`, siehe Befund unten).
@@ -140,7 +149,7 @@ abgeschlossene Test-«Welt» bereit (`*.tortest`, eine `.onion`-Adresse), die **
 ist. Jede SOCKS-Anfrage wird mit Adresstyp (Hostname oder IP) protokolliert. Jede Seite, die lädt, beweist also den
 Weg über den Proxy; jede Anfrage, die den normalen Testserver erreicht, wäre ein Leck.
 
-20 von 20 Tests bestanden (19 in `onion`, 1 in `onion-crash`; 9. Dezember 2026, Windows 11 x64; zusätzlich 5 Läufe hintereinander ohne Fehler):
+22 von 22 Tests bestanden (21 in `onion`, 1 in `onion-crash`; 9. Dezember 2026, Windows 11 x64):
 
 | Bereich | Geprüft |
 | --- | --- |
@@ -155,6 +164,8 @@ Weg über den Proxy; jede Anfrage, die den normalen Testserver erreicht, wäre e
 | Identität | neue Kette: NEWNYM, Cookies bleiben; neue Identität: alte Fenster zu, neue Sitzung, alle Cookies weg, HTTP-Ausnahme vergessen; mit nur Onion-Fenstern offen beendet sich der Browser nicht |
 | Prüfung | zeigt genau die Antwort des Prüfdienstes, Anfrage lief über SOCKS |
 | JavaScript aus | keine Skripte in Onion-Seiten; wieder an: Skripte laufen |
+| Cookie-Dialoge | ein Complianz-Dialog wird über Tor abgelehnt; nichts erreicht den Testserver direkt |
+| «Strikt: nur anzeigen» | Einschalten baut die offene Seite sofort ohne Skripte neu auf (das Skript der Seite meldet sich nicht mehr) und löscht Cookies und Webspeicher; ein Cookie in der Sitzung wird nicht gesendet (die Seite sieht keinen `Cookie`-Kopf), `Set-Cookie` wird nicht gespeichert; Werbeblocker wirkt weiter (Netzwerkregel und kosmetische Regel, ohne Seitenskripte geprüft); kein Ablehnen von Cookie-Dialogen; nach dem Ausschalten ist der Webspeicher leer und Cookies funktionieren wieder. Gegenprobe: ohne das Entfernen von `Cookie` bzw. `Set-Cookie` schlägt der Test fehl (`planted=1` gesendet bzw. `onion_sid` gespeichert) |
 | Letterboxing | Seitenfläche in 200 × 100-px-Schritten |
 | Absturz | Renderer-Absturz im Onion-Tab eingegrenzt; Browser-Absturz: Tor endet mit, beim Neustart kein Onion-Fenster, keine Onion-Seite in der Sitzung, kein Onion-Cookie auf Platte |
 | unerwartete Anfragen | über den ganzen Lauf sah Tor nur die Testziele; vom Onion-Fenster erreichte nichts den Testserver |
@@ -209,3 +220,4 @@ vollständige Läufe (die letzten zwei mit dem endgültigen Code); wenige Läufe
 | 11 | **Lokale Ports erkennbar:** Seiten in normalen Fenstern könnten versuchen, Tors SOCKS- und Steuerport auf `127.0.0.1` anzusprechen und so erkennen, dass Tor läuft. Tor lehnt HTTP auf beiden Ports ab, der Steuerport verlangt das Cookie, und Chromium fragt bei Zugriffen öffentlicher Seiten auf lokale Adressen nach (vom Browser abgelehnt). | Erkennen der Tor-Nutzung | nicht getestet |
 | 12 | **Profilpfad mit Sonderzeichen** (z. B. Umlaut im Windows-Benutzernamen) für Tors Datenverzeichnis ist nicht getestet | Tor startet womöglich nicht (dann Fehleranzeige, kein Leck) | nicht getestet |
 | 13 | **Chromium-eigene Auflösungen**: geprüft sind Resolver-Jobs in Chromiums Netzwerkdienst. Eine künftige Electron-Version könnte neue Wege einführen (wie `dns-prefetch`) | DNS ausserhalb von Tor | durch die automatischen Tests bei jedem Lauf geprüft |
+| 14 | **Cookie-Dialoge automatisch abgelehnt**: Autoconsent fügt der Seite ein `<style>`-Element hinzu und klickt in Sekundenbruchteilen | eine Seite kann erkennen, dass ein Werkzeug den Dialog beantwortet hat – ein weiteres Merkmal, das OpenNull-Onion-Nutzer von Tor-Browser-Nutzern unterscheidet | abschaltbar (Einstellungen oder pro Webseite); mit «Strikt: nur anzeigen» aus |

@@ -56,7 +56,7 @@ function reconcileLevel(next: Settings): Settings {
   const level = next.adblock.level;
   if (level === 'custom') return next;
   const preset = applyProtectionLevel(next, level);
-  const relevant = (s: Settings) => JSON.stringify([s.adblock.enabled, s.adblock.cosmetic, s.adblock.scriptlets, [...s.adblock.enabledLists].sort(), s.popups, s.privacy.stripTrackingParams, s.privacy.sendGpc, s.privacy.blockThirdPartyCookies, s.privacy.webrtcPolicy, s.security.httpsFirst, s.security.blockDangerousSites, s.permissions.blockNotificationRequests]);
+  const relevant = (s: Settings) => JSON.stringify([s.adblock.enabled, s.adblock.cosmetic, s.adblock.scriptlets, [...s.adblock.enabledLists].sort(), s.popups, s.privacy.stripTrackingParams, s.privacy.sendGpc, s.privacy.rejectCookieBanners, s.privacy.blockThirdPartyCookies, s.privacy.webrtcPolicy, s.security.httpsFirst, s.security.blockDangerousSites, s.permissions.blockNotificationRequests]);
   if (relevant(preset) !== relevant(next)) return { ...next, adblock: { ...next.adblock, level: 'custom' } };
   return next;
 }
@@ -85,6 +85,7 @@ function siteInfo(ctx: ApiContext, tab: Tab): SiteInfo {
     adblockEnabledGlobally: settings.adblock.enabled,
     filtersReady: services.adblock.engines !== null,
     autoplay: { blockedGlobally: settings.tabs.blockAutoplay, allowedHere: siteAllowsAutoplay(host, services.siteSettings.get(host)), defaultHere: isAutoplaySite(host) },
+    cookieBanners: { enabledGlobally: settings.privacy.rejectCookieBanners, unavailable: scope === 'onion' && settings.onion.strict, result: tab.cookieBanner },
   };
 }
 

@@ -27,9 +27,9 @@ describe('onion addresses', () => {
 });
 
 describe('onion settings', () => {
-  it('default to scripts on and letterboxing on, and are sanitised', () => {
-    expect(DEFAULT_SETTINGS.onion).toEqual({ javascript: true, letterboxing: true });
-    expect(sanitizeSettings({ onion: { javascript: 'no', letterboxing: 0 } }).onion).toEqual({ javascript: true, letterboxing: true });
+  it('default to scripts on, letterboxing on and strict "display only" off, and are sanitised', () => {
+    expect(DEFAULT_SETTINGS.onion).toEqual({ javascript: true, letterboxing: true, strict: false });
+    expect(sanitizeSettings({ onion: { javascript: 'no', letterboxing: 0, strict: 'yes' } }).onion).toEqual({ javascript: true, letterboxing: true, strict: false });
     expect(sanitizeSettings({ onion: { javascript: false } }).onion.javascript).toBe(false);
   });
 });

@@ -33,6 +33,8 @@ export interface TabState {
   /** Forced dark mode: 'dark' applied, 'own' excluded for this site, null not in use or not a web page. */
   pageColors: PageColors;
   blocked: BlockCounts;
+  /** Cookie dialog on the current page (see CookieBannerResult); null: none seen. */
+  cookieBanner: CookieBannerResult['state'] | null;
 }
 
 export const GROUP_COLORS = ['grey', 'blue', 'red', 'yellow', 'green', 'pink', 'purple', 'cyan'] as const;
@@ -161,6 +163,18 @@ export interface SiteInfo {
   filtersReady: boolean;
   /** Autoplay of media with sound: blocked globally? allowed on this site (explicitly or because it is a media site)? */
   autoplay: { blockedGlobally: boolean; allowedHere: boolean; defaultHere: boolean };
+  /** Automatic rejection of cookie dialogs: on globally? off here because of a strict Onion window? what happened on this page? */
+  cookieBanners: { enabledGlobally: boolean; unavailable: boolean; result: CookieBannerResult | null };
+}
+
+/**
+ * What the cookie dialog handling saw on the current page. found: a dialog of a known consent
+ * tool was open; rejected: "reject" went through; hidden: the tool's rule can only hide the dialog
+ * (nothing was answered); failed: the rejection steps did not complete.
+ */
+export interface CookieBannerResult {
+  cmp: string;
+  state: 'found' | 'rejected' | 'hidden' | 'failed';
 }
 
 export type FilterListCategory = 'ads' | 'privacy' | 'security' | 'annoyances' | 'regional' | 'custom';
@@ -494,6 +508,9 @@ export const IPC_CONTENT_YT_PROBE = 'content:youtube-probe';
 export const IPC_CONTENT_YT_REPORT = 'content:youtube-report';
 /** Main → content script: URLs of blocked images / frames whose elements should be collapsed. */
 export const IPC_CONTENT_COLLAPSE = 'content:collapse';
+/** Cookie dialogs: the content script asks for the rules (invoke) and reports what it did (send). */
+export const IPC_CONTENT_CONSENT_RULES = 'content:consent-rules';
+export const IPC_CONTENT_CONSENT_REPORT = 'content:consent-report';
 
 /** Reply to the synchronous content-script bootstrap call. */
 export interface ContentInit {
@@ -506,6 +523,8 @@ export interface ContentInit {
   youtube: null | { fallbackSkip: boolean; sponsorBlock: boolean; watch: boolean };
   /** Top-level document of a site that may start media by itself although autoplay is blocked globally. */
   autoplay: boolean;
+  /** Answer cookie dialogs in this frame with "reject"; the rules follow over IPC_CONTENT_CONSENT_RULES. */
+  consent: boolean;
 }
 export interface SponsorSegment {
   start: number;

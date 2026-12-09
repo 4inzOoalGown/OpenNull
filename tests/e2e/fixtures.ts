@@ -9,6 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { AddressInfo } from 'node:net';
+import { acceptOnlyPage, complianzPage, ncmpPage } from './consent-pages.js';
 
 export interface Fixtures {
   port: number;
@@ -40,6 +41,8 @@ export const INITIAL_LISTS = {
     'site.localhost##.promo:has-text(Sponsored)',
     'site.localhost##.label-ad:upward(.card)',
     'site.localhost##.tracker-note:remove()',
+    // Like EasyList Cookie's rule for this dialog: the cookie banner is hidden, nothing is answered.
+    'site.localhost##.filtered .cmplz-cookiebanner',
   ].join('\n'),
   privacy: ['! Title: E2E privacy', '||tracker.localhost^'].join('\n'),
   security: ['! Title: E2E security', '||malware.localhost^'].join('\n'),
@@ -286,6 +289,11 @@ export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixt
       if (url.pathname === '/setup.exe') return send(200, 'application/octet-stream', Buffer.alloc(2048, 1), { 'Content-Disposition': 'attachment; filename="setup.exe"' });
       if (url.pathname === '/traversal') return send(200, 'application/octet-stream', Buffer.alloc(64, 2), { 'Content-Disposition': 'attachment; filename="..\\\\..\\\\evil.txt"' });
       if (url.pathname === '/set-cookie') return send(200, 'text/html', page('Cookie', 'cookie set'), { 'Set-Cookie': 'sid=normal123; Path=/' });
+      if (url.pathname === '/consent.html') return send(200, 'text/html; charset=utf-8', complianzPage(false));
+      if (url.pathname === '/consent-filtered.html') return send(200, 'text/html; charset=utf-8', complianzPage(true));
+      if (url.pathname === '/consent-ncmp.html') return send(200, 'text/html; charset=utf-8', ncmpPage());
+      if (url.pathname === '/consent-accept-only.html') return send(200, 'text/html; charset=utf-8', acceptOnlyPage());
+      if (url.pathname.startsWith('/consent-answer/')) return send(204, 'text/plain', '');
       const body = pages[url.pathname];
       return body ? send(200, 'text/html; charset=utf-8', body) : send(404, 'text/plain', 'not found');
     }

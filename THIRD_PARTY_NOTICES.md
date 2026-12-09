@@ -15,6 +15,7 @@ Stand: 8. Dezember 2026. Versionen laut `package-lock.json`.
 | @ghostery/url-parser | 1.3.1 | MPL-2.0 | URL-Verarbeitung der Engine |
 | @remusao/guess-url-type, small, smaz, smaz-compress, smaz-decompress, trie | 2.1–2.2 | MPL-2.0 | Hilfsbibliotheken der Engine |
 | tldts, tldts-experimental, tldts-core | 7.6.6 | MIT | Domain-Zerlegung (Public Suffix List, MPL-2.0) |
+| @duckduckgo/autoconsent (Code und Regeln) | 18.19.0 | MPL-2.0 | Cookie-Dialoge ablehnen; unverändert, Quelltext: https://github.com/duckduckgo/autoconsent |
 | React, React DOM, scheduler | 19.3.1 / 0.28.0 | MIT | Oberfläche |
 | Tor (`tor.exe`, Tor Expert Bundle 16.0.4) | 0.4.9.18 | BSD-3-Clause (Tor); dieser Windows-Build meldet sich als GPL-3.0-lizenziert; enthält OpenSSL (Apache-2.0), Libevent (BSD-3-Clause), zlib (zlib) | OpenNull Onion; unverändert vom Tor Project, Signatur geprüft (siehe [docs/ONION.md](docs/ONION.md)) |
 | GeoIP-Daten des Tor Expert Bundle | 16.0.4 | wie Tor | Länderzuordnung in Tor |

@@ -8,6 +8,8 @@
  *   load  – page-load times of public pages with and without protection (cache cleared before every load)
  *   video – CPU usage of all browser processes while a YouTube video plays
  *   soak  – 300 open/close tab cycles against a local page, memory before and after
+ *   consent – cost of answering cookie dialogs: a local page with six cross-site frames, loaded with the
+ *             setting on and off in alternating order (load time, long tasks, CPU time of all renderers)
  *
  * Results are written to .e2e-live/bench-browser.json. Numbers depend on machine and network.
  */
@@ -177,6 +179,56 @@ async function soak(): Promise<void> {
 
 // ------------------------------------------------------------------
 
+// ------------------------------------------------------------------ cookie dialogs
+
+const spread = (values: number[]) => {
+  const v = [...values].sort((a, b) => a - b);
+  const q = (p: number) => Math.round(v[Math.floor(p * (v.length - 1))]! * 10) / 10;
+  return { n: v.length, median: q(0.5), p10: q(0.1), p90: q(0.9) };
+};
+
+async function consentCost(): Promise<void> {
+  let port = 0;
+  const server = createServer((req, res) => {
+    const url = new URL(req.url ?? '/', 'http://x');
+    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+    if (url.pathname === '/frame') return res.end('<!doctype html><html><body><p>frame content</p></body></html>');
+    const frames = Array.from({ length: 6 }, (_, i) => `<iframe src="http://f${i}.localhost:${port}/frame"></iframe>`).join('');
+    res.end(`<!doctype html><html><head><title>bench</title></head><body><h1>page</h1><p>${'text '.repeat(400)}</p>${frames}
+<script>window.longTasks = 0; new PerformanceObserver((list) => { for (const e of list.getEntries()) window.longTasks += e.duration; }).observe({ type: 'longtask', buffered: true });</script></body></html>`);
+  });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  port = (server.address() as AddressInfo).port;
+  const url = `http://bench.localhost:${port}/`;
+  const cpuSeconds = () => app.getAppMetrics().filter((m) => m.type === 'Tab').reduce((sum, m) => sum + (m.cpu.cumulativeCPUUsage ?? 0), 0);
+  const runs: Record<'on' | 'off', { load: number[]; longTasks: number[]; cpuMs: number[] }> = { on: { load: [], longTasks: [], cpuMs: [] }, off: { load: [], longTasks: [], cpuMs: [] } };
+  const rounds = Number(process.env.BENCH_ROUNDS ?? 24);
+  for (let round = 0; round < rounds + 1; round++) {
+    for (const mode of round % 2 ? (['on', 'off'] as const) : (['off', 'on'] as const)) {
+      const s = services.settings.get();
+      services.updateSettings({ ...s, privacy: { ...s.privacy, rejectCookieBanners: mode === 'on' } });
+      const cpuBefore = cpuSeconds();
+      const tab = win().createTab({ url });
+      await sleep(100);
+      await waitUntil(() => !tab.loading, 20_000);
+      await sleep(3000);
+      const wc = tab.webContents!;
+      const page = (await wc.executeJavaScript(`({ load: performance.getEntriesByType('navigation')[0].loadEventEnd, longTasks: window.longTasks })`)) as { load: number; longTasks: number };
+      const cpuMs = (cpuSeconds() - cpuBefore) * 1000;
+      win().closeTab(tab);
+      await sleep(300);
+      if (round === 0) continue; // warm-up
+      runs[mode].load.push(page.load);
+      runs[mode].longTasks.push(page.longTasks);
+      runs[mode].cpuMs.push(cpuMs);
+    }
+  }
+  server.close();
+  const result = Object.fromEntries((['off', 'on'] as const).map((mode) => [mode, { loadMs: spread(runs[mode].load), longTaskMs: spread(runs[mode].longTasks), rendererCpuMs: spread(runs[mode].cpuMs) }]));
+  report.consent = result;
+  console.log('consent', JSON.stringify(result, null, 1));
+}
+
 async function main(): Promise<void> {
   mkdirSync(outDir, { recursive: true });
   mkdirSync(profileDir, { recursive: true });
@@ -186,6 +238,7 @@ async function main(): Promise<void> {
   if (parts.has('soak')) await soak();
   if (parts.has('load')) await loadBenchmark();
   if (parts.has('video')) await videoCpu();
+  if (parts.has('consent')) await consentCost();
   writeFileSync(join(outDir, `bench-browser-${[...parts].join('-')}.json`), JSON.stringify(report, null, 2));
   console.log('bench finished');
   app.exit(0);

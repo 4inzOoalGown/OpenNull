@@ -208,6 +208,7 @@ export function Privacy({ s, patch, t }: SectionProps) {
         <ToggleSetting label={t('set.history')} desc={t('set.history.desc')} checked={s.privacy.historyEnabled} onChange={(historyEnabled) => patch({ privacy: { historyEnabled } })} />
         <ToggleSetting label={t('set.stripParams')} desc={t('set.stripParams.desc')} checked={s.privacy.stripTrackingParams} onChange={(stripTrackingParams) => patch({ privacy: { stripTrackingParams } })} />
         <ToggleSetting label={t('set.gpc')} desc={t('set.gpc.desc')} checked={s.privacy.sendGpc} onChange={(sendGpc) => patch({ privacy: { sendGpc } })} />
+        <ToggleSetting label={t('set.cookieBanners')} desc={t('set.cookieBanners.desc')} checked={s.privacy.rejectCookieBanners} onChange={(rejectCookieBanners) => patch({ privacy: { rejectCookieBanners } })} />
         <ToggleSetting
           label={t('set.thirdPartyCookies')}
           desc={t('set.thirdPartyCookies.desc')}
