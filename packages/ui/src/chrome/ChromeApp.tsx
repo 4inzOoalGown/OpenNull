@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BOOKMARK_BAR_ID, type BookmarkNode, type DownloadEntry, type AuthRequest, type PermissionRequest, type Suggestion, type TabGroup, type WindowState } from '@browser/shared';
-import { call, useEvent, useSettings } from '../api.js';
+import { BOOKMARK_BAR_ID, internalUrl, type BookmarkNode, type DownloadEntry, type AuthRequest, type PermissionRequest, type Suggestion, type TabGroup, type WindowState } from '@browser/shared';
+import { call, useEvent, useOnionStatus, useSettings } from '../api.js';
 import { Icon } from '../icons.js';
 import { LanguageProvider, useT } from '../i18n.js';
 import { useAppearance } from '../theme.js';
@@ -187,7 +187,8 @@ function Chrome() {
 
   useEffect(() => {
     document.documentElement.dataset.private = String(state?.private ?? false);
-  }, [state?.private]);
+    document.documentElement.dataset.onion = String(state?.onion ?? false);
+  }, [state?.private, state?.onion]);
 
   if (!state) return null;
   const request = requests.find((r) => r.tabId === tab?.id);
@@ -240,6 +241,7 @@ function Chrome() {
           <button className="icon-btn" title={t('nav.menu')} aria-label={t('nav.menu')} onClick={() => void call('ui.appMenu', null)}><Icon name="menu" /></button>
         </div>
         {settings?.appearance.showBookmarksBar && <BookmarksBar bookmarks={bookmarks} />}
+        {state.onion && <OnionBar />}
         {findOpen && tab && <FindBar tabId={tab.id} onClose={() => setFindOpen(false)} />}
         {authRequest && <AuthBar key={authRequest.requestId} request={authRequest} />}
         {request && <PermissionBar request={request} />}
@@ -267,5 +269,33 @@ export function ChromeApp() {
     <LanguageProvider settings={settings}>
       <Chrome />
     </LanguageProvider>
+  );
+}
+
+/** Onion windows: as long as Tor is not connected, nothing is loaded – and the window says so. */
+function OnionBar() {
+  const t = useT();
+  const status = useOnionStatus();
+  if (!status || status.phase === 'connected') return null;
+  const busy = status.phase === 'starting' || status.phase === 'stopping';
+  return (
+    <div className={`bar onion-bar ${status.phase}`} role="status">
+      <Icon name="onion" size={14} />
+      <span className="grow">
+        {status.phase === 'starting'
+          ? t('onion.bar.starting', { n: status.progress, step: status.summary || '…' })
+          : status.phase === 'failed'
+            ? t('onion.bar.failed', { error: t(`onion.error.${status.error?.split(':')[0] ?? 'unknown'}`) })
+            : t(`onion.bar.${status.phase}`)}
+      </span>
+      {!busy && status.available && (
+        <button className="btn small" onClick={() => void call('onion.connect', null)}>
+          {t('onion.connect')}
+        </button>
+      )}
+      <button className="btn small" onClick={() => void call('tabs.create', { url: internalUrl('onion') })}>
+        {t('onion.details')}
+      </button>
+    </div>
   );
 }

@@ -21,7 +21,8 @@
     "test:all": "npm run typecheck && npm run test && npm run test:e2e",
     "bench": "node scripts/build.mjs && node scripts/bench-engine.mjs",
     "audit:deps": "npm audit --omit=dev",
-    "dist": "node scripts/baseline.mjs && node scripts/build.mjs --production && npm run dist -w apps/desktop",
+    "dist": "node scripts/baseline.mjs && node scripts/fetch-tor.mjs && node scripts/build.mjs --production && npm run dist -w apps/desktop",
+    "fetch-tor": "node scripts/fetch-tor.mjs",
     "test:live": "node scripts/build.mjs --e2e && electron apps/desktop/dist/e2e/live.cjs",
     "bench:browser": "node scripts/build.mjs --e2e && electron apps/desktop/dist/e2e/bench.cjs",
     "baseline": "node scripts/baseline.mjs"

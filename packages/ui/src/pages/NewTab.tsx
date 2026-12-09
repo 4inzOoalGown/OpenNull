@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { BRANDING, internalUrl, type AdblockStatus, type StatsSnapshot } from '@browser/shared';
-import { call, useEvent, useQuery } from '../api.js';
+import { call, useEvent, useOnionStatus, useQuery } from '../api.js';
 import { Icon } from '../icons.js';
 import { formatNumber, useLanguage, useT } from '../i18n.js';
 
@@ -39,7 +39,8 @@ export function NewTabPage() {
         <Icon name="search" />
         <input autoFocus value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t('address.placeholder')} aria-label={t('address.placeholder')} spellCheck={false} />
       </form>
-      {context?.private && (
+      {context?.onion && <OnionNotice />}
+      {context?.private && !context.onion && (
         <div className="notice" style={{ maxWidth: 640 }}>
           <strong>{t('newtab.privateTitle')}</strong>
           <p style={{ marginTop: 4 }}>{t('newtab.privateText')}</p>
@@ -67,6 +68,21 @@ export function NewTabPage() {
         </div>
       )}
       <a className="small" onClick={() => void call('page.navigate', internalUrl('protection'))}>{t('shield.center')}</a>
+    </div>
+  );
+}
+
+function OnionNotice() {
+  const t = useT();
+  const status = useOnionStatus();
+  const connected = status?.phase === 'connected';
+  return (
+    <div className={`notice${connected ? '' : ' warn'}`} style={{ maxWidth: 640 }}>
+      <strong>
+        <Icon name="onion" size={14} /> {t('newtab.onionTitle')}
+      </strong>
+      <p style={{ marginTop: 4 }}>{connected ? t('newtab.onionConnected') : t('newtab.onionWaiting')}</p>
+      <p style={{ marginTop: 4 }} className="faint">{t('newtab.onionLimits')}</p>
     </div>
   );
 }

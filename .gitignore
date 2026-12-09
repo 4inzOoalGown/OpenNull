@@ -12,3 +12,7 @@ release/
 
 # filter baseline (downloaded third-party lists, rebuilt for every release)
 apps/desktop/baseline/
+
+# Tor Expert Bundle (scripts/fetch-tor.mjs): download cache and unpacked files
+.cache/
+apps/desktop/vendor/

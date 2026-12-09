@@ -24,6 +24,9 @@ module.exports = {
     { from: '../../THIRD_PARTY_NOTICES.md', to: 'licenses/THIRD_PARTY_NOTICES.md' },
     // Written by scripts/build.mjs: full notices of the npm packages inside the bundles.
     { from: 'dist/assets/THIRD_PARTY_LICENSES.txt', to: 'licenses/THIRD_PARTY_LICENSES.txt' },
+    // OpenNull Onion: the official Tor Expert Bundle (tor.exe, geoip, licences), fetched and
+    // hash-checked by scripts/fetch-tor.mjs.
+    { from: 'vendor/tor', to: 'tor', filter: ['tor/tor.exe', 'data/geoip', 'data/geoip6', 'docs/*.txt', 'BUNDLE.json'] },
   ],
   asar: true,
   compression: 'normal',

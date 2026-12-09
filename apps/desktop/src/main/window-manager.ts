@@ -143,7 +143,7 @@ export class WindowManager {
   moveTabToNewWindow(tab: Tab): void {
     const source = tab.window;
     if (source.tabs.length < 2) return;
-    const target = this.createWindow({ isPrivate: source.isPrivate, empty: true });
+    const target = this.createWindow({ isPrivate: source.isPrivate, onion: source.isOnion, empty: true });
     source.releaseTab(tab);
     target.adoptTab(tab);
   }
@@ -162,7 +162,8 @@ export class WindowManager {
   onWindowClosed(window: BrowserWindowController): void {
     this.windows = this.windows.filter((w) => w !== window);
     if (this.lastFocused === window) this.lastFocused = this.windows[0] ?? null;
-    if (window.isPrivate) void this.services.sessions.releasePrivate();
+    if (window.scope !== 'normal') void this.services.sessions.release(window.scope, window.session);
+    if (window.isOnion) this.broadcast('onion-status', this.services.onion.status());
     this.markSessionDirty();
   }
 
@@ -206,7 +207,7 @@ export class WindowManager {
 
   broadcastDownloads(): void {
     for (const window of this.windows) {
-      const list = this.services.downloads.list(window.isPrivate);
+      const list = this.services.downloads.list(window.scope);
       window.sendToChrome('downloads-changed', list);
       for (const tab of window.tabs) if (tab.kind === 'internal' && tab.webContents) this.sendEvent(tab.webContents, 'downloads-changed', list);
     }

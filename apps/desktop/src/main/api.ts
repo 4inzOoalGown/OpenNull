@@ -68,18 +68,18 @@ function siteInfo(ctx: ApiContext, tab: Tab): SiteInfo {
   const parsed = safeParseUrl(url);
   const host = parsed?.hostname ?? '';
   const origin = parsed && isHttpUrl(url) ? parsed.origin : '';
-  const isPrivate = tab.window.isPrivate;
-  const stored = origin && !isPrivate ? services.permissionStore.forOrigin(origin) : [];
+  const scope = tab.window.scope;
+  const stored = origin && scope === 'normal' ? services.permissionStore.forOrigin(origin) : [];
   return {
     tabId: tab.id,
     url,
     host,
     connection: tab.connectionState(),
-    certificate: parsed?.protocol === 'https:' ? services.sessions.certificateFor(host, isPrivate) : null,
+    certificate: parsed?.protocol === 'https:' ? services.sessions.certificateFor(host, scope) : null,
     blocked: { ...tab.counts },
     blockedPopups: [...tab.blockedPopups],
     permissions: stored,
-    activePermissions: tab.webContents && origin ? services.permissions.activeFor(tab.webContents.id, origin, isPrivate) : [],
+    activePermissions: tab.webContents && origin ? services.permissions.activeFor(tab.webContents.id, origin, scope) : [],
     siteSettings: services.siteSettings.get(host),
     level: settings.adblock.level,
     adblockEnabledGlobally: settings.adblock.enabled,
@@ -239,7 +239,7 @@ export const API_HANDLERS: { [M in ApiMethod]: HandlerDef<M> } = {
   'history.clear': { scopes: PAGE, arg: v.object({ since: v.int(0) }), run: (a, { services }) => services.history.clearSince(a.since) },
 
   // ------------------------------------------------------------- downloads
-  'downloads.list': { scopes: BOTH, arg: none, run: (_a, ctx) => ctx.services.downloads.list(ctx.window.isPrivate) },
+  'downloads.list': { scopes: BOTH, arg: none, run: (_a, ctx) => ctx.services.downloads.list(ctx.window.scope) },
   'downloads.action': { scopes: BOTH, arg: v.object({ id: v.int(), action: v.literal(...DOWNLOAD_ACTIONS) }), run: (a, { services }) => services.downloads.action(a.id, a.action) },
   'downloads.clear': { scopes: BOTH, arg: none, run: (_a, { services }) => services.downloads.clearFinished() },
 
@@ -357,7 +357,23 @@ export const API_HANDLERS: { [M in ApiMethod]: HandlerDef<M> } = {
   'data.resetAll': { scopes: PAGE, arg: none, run: (_a, ctx) => resetAll(ctx.services, ctx.window) },
 
   // ------------------------------------------------------------- internal pages
-  'page.context': { scopes: PAGE, arg: none, run: (_a, { window, services }) => ({ private: window.isPrivate, restoredAfterCrash: services.windows.previousRunCrashed }) },
+  'page.context': { scopes: PAGE, arg: none, run: (_a, { window, services }) => ({ private: window.isPrivate, onion: window.isOnion, restoredAfterCrash: services.windows.previousRunCrashed }) },
+
+  // ------------------------------------------------------------- OpenNull Onion
+  'onion.status': { scopes: BOTH, arg: none, run: (_a, { services }) => services.onion.status() },
+  'onion.connect': { scopes: BOTH, arg: none, run: (_a, { services }) => void services.onion.connect() },
+  'onion.disconnect': { scopes: BOTH, arg: none, run: (_a, { services }) => services.onion.disconnect() },
+  'onion.newCircuit': { scopes: BOTH, arg: none, run: (_a, { services }) => services.onion.newCircuit() },
+  'onion.newIdentity': { scopes: BOTH, arg: none, run: (_a, { services }) => services.onion.newIdentity() },
+  'onion.newWindow': {
+    scopes: BOTH,
+    arg: v.object({ url: v.optional(v.string(8192, 1)) }),
+    run: (a, { services }) => {
+      if (a.url !== undefined && !isHttpUrl(a.url)) throw new ValidationError('url not allowed');
+      services.onion.newWindow(a.url);
+    },
+  },
+  'onion.check': { scopes: BOTH, arg: none, run: (_a, { services }) => services.onion.check() },
   'page.navigate': { scopes: PAGE, arg: v.string(8192, 1), run: (a, { tab }) => tab?.navigateInput(a) },
   'page.openTab': {
     scopes: PAGE,

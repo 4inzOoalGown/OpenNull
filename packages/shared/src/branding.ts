@@ -21,6 +21,7 @@ export const INTERNAL_PAGES = [
   'downloads',
   'tasks',
   'about',
+  'onion',
   'interstitial',
 ] as const;
 export type InternalPage = (typeof INTERNAL_PAGES)[number];

@@ -3,6 +3,7 @@ import type { Settings } from '@browser/shared';
 import type { AdblockService } from './adblock-service.js';
 import type { AuthService } from './auth.js';
 import type { DownloadService } from './downloads.js';
+import type { OnionService } from './onion/onion-service.js';
 import type { PermissionService } from './permissions.js';
 import type { RequestPipeline } from './request-pipeline.js';
 import type { WebSessions } from './web-sessions.js';
@@ -28,6 +29,7 @@ export interface Services {
   auth: AuthService;
   youtube: YouTubeService;
   downloads: DownloadService;
+  onion: OnionService;
   windows: WindowManager;
   /** Applies a new settings object and notifies every interested component. */
   updateSettings(next: Settings): Settings;

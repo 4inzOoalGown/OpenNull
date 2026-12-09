@@ -42,7 +42,10 @@ listed in [docs/PRIVACY.md](docs/PRIVACY.md), each of which can be switched off:
 - custom filter lists at addresses the user entered,
 - search suggestions from the chosen search engine, only if the user switches them on (off by default),
 - SponsorBlock segment data, only if the user switches SponsorBlock on (off by default),
-- the update check against the public GitHub release list, **only when the user presses the button**.
+- the update check against the public GitHub release list, **only when the user presses the button**,
+- OpenNull Onion (optional): the bundled Tor program connects to the Tor network **only when the user opens an Onion
+  window or presses *Connect***; the connection check against check.torproject.org runs through Tor and only on a
+  button press ([docs/ONION.md](docs/ONION.md)).
 
 These connections use a separate session without cookies.
 

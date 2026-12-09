@@ -1,7 +1,7 @@
 import { BaseWindow, WebContentsView, nativeTheme, type Session, type View, type Rectangle, type WebContents } from 'electron';
 import {
   BRANDING, CHROME_HOST, GROUP_COLORS, MENU_STRINGS, internalUrl, isHttpUrl, isInternalUrl,
-  type BrowserEventName, type BrowserEvents, type GroupColor, type InternalPage, type TabGroup, type WindowState,
+  type BrowserEventName, type BrowserEvents, type BrowsingScope, type GroupColor, type InternalPage, type TabGroup, type WindowState,
 } from '@browser/shared';
 import { menuText, savePdf, showAppMenu } from './menus.js';
 import type { Services } from './services.js';
@@ -13,6 +13,8 @@ const MAX_CLOSED_TABS = 25;
 
 export interface WindowInit {
   isPrivate: boolean;
+  /** OpenNull Onion window (implies isPrivate): all traffic through Tor, own in-memory session. */
+  onion?: boolean;
   urls?: string[];
   bounds?: Rectangle;
   maximized?: boolean;
@@ -34,6 +36,7 @@ export class BrowserWindowController {
   readonly win: BaseWindow;
   readonly chrome: WebContentsView;
   readonly isPrivate: boolean;
+  readonly scope: BrowsingScope;
   readonly session: Session;
   tabs: Tab[] = [];
   activeTab: Tab | null = null;
@@ -48,8 +51,9 @@ export class BrowserWindowController {
   private closing = false;
 
   constructor(private readonly services: Services, init: WindowInit) {
-    this.isPrivate = init.isPrivate;
-    this.session = init.isPrivate ? services.sessions.acquirePrivate() : services.sessions.web;
+    this.scope = init.onion ? 'onion' : init.isPrivate ? 'private' : 'normal';
+    this.isPrivate = this.scope !== 'normal';
+    this.session = this.scope === 'normal' ? services.sessions.web : services.sessions.acquire(this.scope);
     const dark = nativeTheme.shouldUseDarkColors;
     this.win = new BaseWindow({
       width: init.bounds?.width ?? 1280,
@@ -59,7 +63,11 @@ export class BrowserWindowController {
       minWidth: 480,
       minHeight: 360,
       show: false,
-      title: this.isPrivate ? `${BRANDING.productName} (${menuText(services, 'dialog.privateSuffix')})` : BRANDING.productName,
+      title: this.isOnion
+        ? `${BRANDING.productName} (${menuText(services, 'dialog.onionSuffix')})`
+        : this.isPrivate
+          ? `${BRANDING.productName} (${menuText(services, 'dialog.privateSuffix')})`
+          : BRANDING.productName,
       backgroundColor: dark ? '#1c1c1f' : '#f3f3f5',
       titleBarStyle: 'hidden',
       titleBarOverlay: this.overlayColors(),
@@ -69,7 +77,7 @@ export class BrowserWindowController {
     this.win.contentView.addChildView(this.chrome);
     services.windows.registerChrome(this.chrome.webContents.id, this);
     this.wireChrome(this.chrome.webContents);
-    void this.chrome.webContents.loadURL(`${BRANDING.internalScheme}://${CHROME_HOST}/${this.isPrivate ? '?private=1' : ''}`);
+    void this.chrome.webContents.loadURL(`${BRANDING.internalScheme}://${CHROME_HOST}/${this.isOnion ? '?private=1&onion=1' : this.isPrivate ? '?private=1' : ''}`);
 
     this.win.on('resize', () => this.layout());
     for (const event of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen'] as const) {
@@ -117,8 +125,13 @@ export class BrowserWindowController {
     this.layout();
   }
 
+  get isOnion(): boolean {
+    return this.scope === 'onion';
+  }
+
   private overlayColors(): { color: string; symbolColor: string; height: number } {
     const dark = nativeTheme.shouldUseDarkColors;
+    if (this.isOnion) return { color: '#15302d', symbolColor: '#ffffff', height: 40 };
     if (this.isPrivate) return { color: '#2a2140', symbolColor: '#ffffff', height: 40 };
     return { color: dark ? '#1c1c1f' : '#e7e7eb', symbolColor: dark ? '#f2f2f2' : '#1b1b1f', height: 40 };
   }
@@ -163,7 +176,22 @@ export class BrowserWindowController {
     this.chrome.setVisible(true);
     this.chrome.setBounds({ x: 0, y: 0, width, height: this.overlay ? height : Math.min(this.chromeHeight, height) });
     const top = Math.min(this.chromeHeight, height);
-    for (const view of this.attached) view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+    const area = { x: 0, y: top, width, height: Math.max(0, height - top) };
+    // Onion windows: "letterboxing" like Tor Browser – the page sees a size rounded down to steps of
+    // 200 × 100 px (at most 1400 × 900), centred, so the window size reveals less about the screen.
+    if (this.isOnion && this.services.settings.get().onion.letterboxing) {
+      const w = Math.min(1400, Math.max(200, Math.floor(area.width / 200) * 200));
+      const h = Math.min(900, Math.max(100, Math.floor(area.height / 100) * 100));
+      area.x = Math.max(0, Math.floor((width - w) / 2));
+      area.y = top + Math.max(0, Math.floor((area.height - h) / 2));
+      area.width = Math.min(w, width);
+      area.height = Math.min(h, area.height);
+    }
+    for (const view of this.attached) view.setBounds(area);
+  }
+
+  relayout(): void {
+    this.layout();
   }
 
   setLayout(chromeHeight: number, overlay: boolean): void {
@@ -413,6 +441,7 @@ export class BrowserWindowController {
       case 'reopen-tab': this.reopenClosedTab(); return true;
       case 'new-window': windows.createWindow({ isPrivate: false }); return true;
       case 'new-private-window': windows.createWindow({ isPrivate: true }); return true;
+      case 'new-onion-window': this.services.onion.newWindow(); return true;
       case 'next-tab': this.cycleTab(1); return true;
       case 'prev-tab': this.cycleTab(-1); return true;
       case 'focus-address': case 'focus-address-alt': this.focusAddressBar(); return true;
@@ -487,6 +516,7 @@ export class BrowserWindowController {
     return {
       id: this.id,
       private: this.isPrivate,
+      onion: this.isOnion,
       tabs: this.tabs.map((t) => t.toState()),
       activeTabId: this.activeTab?.id ?? null,
       groups: this.groups,

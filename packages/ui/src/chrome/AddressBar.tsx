@@ -4,7 +4,7 @@ import { call, useEvent } from '../api.js';
 import { Icon, type IconName } from '../icons.js';
 import { useT } from '../i18n.js';
 
-const CONNECTION_ICON: Record<TabState['connection'], IconName> = { secure: 'lock', insecure: 'warning', internal: 'settings', local: 'file', none: 'search' };
+const CONNECTION_ICON: Record<TabState['connection'], IconName> = { secure: 'lock', insecure: 'warning', internal: 'settings', local: 'file', onion: 'onion', none: 'search' };
 const KIND_ICON: Record<Suggestion['kind'], IconName> = { search: 'search', history: 'history', bookmark: 'star', url: 'globe' };
 
 interface Props {

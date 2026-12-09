@@ -6,6 +6,7 @@ import { useAppearance } from '../theme.js';
 import { InterstitialPage } from './Interstitial.js';
 import { BookmarksPage, DownloadsPage, HistoryPage, TasksPage } from './Library.js';
 import { NewTabPage } from './NewTab.js';
+import { OnionPage } from './OnionPage.js';
 import { ProtectionPage } from './Protection.js';
 import { About, SettingsPage } from './Settings.js';
 import './pages.css';
@@ -38,6 +39,7 @@ function Router() {
     case 'downloads': return <DownloadsPage />;
     case 'tasks': return <TasksPage />;
     case 'about': return <AboutPage />;
+    case 'onion': return <OnionPage />;
     case 'interstitial': return <InterstitialPage />;
     default: return null;
   }

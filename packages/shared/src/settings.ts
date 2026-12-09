@@ -56,6 +56,11 @@ export interface Settings {
   youtube: { module: boolean; disabledPatches: string[]; diagnostics: boolean };
   security: { httpsFirst: boolean; blockDangerousSites: boolean; lookalikeWarning: boolean };
   permissions: { blockNotificationRequests: boolean };
+  /**
+   * OpenNull Onion. javascript: run scripts on pages in Onion windows. letterboxing: round the page
+   * area to steps of 200 × 100 px so the window size says less about the screen.
+   */
+  onion: { javascript: boolean; letterboxing: boolean };
   /** Hold the right mouse button and draw (see GESTURES). */
   mouse: { gestures: boolean };
   performance: { hardwareAcceleration: boolean };
@@ -103,6 +108,7 @@ export const DEFAULT_SETTINGS: Settings = {
   youtube: { module: true, disabledPatches: [], diagnostics: false },
   security: { httpsFirst: true, blockDangerousSites: true, lookalikeWarning: true },
   permissions: { blockNotificationRequests: false },
+  onion: { javascript: true, letterboxing: true },
   mouse: { gestures: true },
   performance: { hardwareAcceleration: true },
   advanced: { filterLogging: false },

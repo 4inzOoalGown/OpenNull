@@ -11,6 +11,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   { id: 'reopen-tab', accelerator: 'Ctrl+Shift+T' },
   { id: 'new-window', accelerator: 'Ctrl+N' },
   { id: 'new-private-window', accelerator: 'Ctrl+Shift+N' },
+  { id: 'new-onion-window', accelerator: 'Alt+Shift+N' },
   { id: 'next-tab', accelerator: 'Ctrl+Tab' },
   { id: 'prev-tab', accelerator: 'Ctrl+Shift+Tab' },
   { id: 'focus-address', accelerator: 'Ctrl+L' },

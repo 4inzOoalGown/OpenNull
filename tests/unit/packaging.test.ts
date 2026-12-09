@@ -32,4 +32,12 @@ describe('packaging (PKG-001)', () => {
     expect(targets).toContainEqual(['../../THIRD_PARTY_NOTICES.md', 'licenses/THIRD_PARTY_NOTICES.md']);
     expect(targets).toContainEqual(['dist/assets/THIRD_PARTY_LICENSES.txt', 'licenses/THIRD_PARTY_LICENSES.txt']);
   });
+
+  it('ships tor.exe with its licences, but no pluggable transports (bridges are not supported)', () => {
+    const tor = (config.extraResources ?? []).find((r) => r.to === 'tor') as { from: string; filter: string[] } | undefined;
+    expect(tor?.from).toBe('vendor/tor');
+    expect(tor?.filter).toContain('tor/tor.exe');
+    expect(tor?.filter).toContain('docs/*.txt');
+    expect(tor?.filter.some((f) => f.includes('pluggable'))).toBe(false);
+  });
 });

@@ -2,7 +2,7 @@ import { app, shell, type DownloadItem, type Session, type WebContents } from 'e
 import { existsSync, mkdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { basename, dirname } from 'node:path';
 import { OPEN_DOWNLOAD_STATUSES } from '@browser/database';
-import { hostnameOf, type DownloadAction, type DownloadEntry, type DownloadStatus } from '@browser/shared';
+import { hostnameOf, type BrowsingScope, type DownloadAction, type DownloadEntry, type DownloadStatus } from '@browser/shared';
 import { isDangerousFilename, sanitizeFilename, uniquePath } from '@browser/security-engine';
 import type { Services } from './services.js';
 
@@ -13,6 +13,7 @@ interface ActiveDownload {
   entry: DownloadEntry;
   item: DownloadItem;
   persistent: boolean;
+  scope: BrowsingScope;
   webContentsId: number | null;
   lastBytes: number;
   lastTime: number;
@@ -23,6 +24,7 @@ interface ActiveDownload {
 interface HeldDownload {
   entry: DownloadEntry;
   persistent: boolean;
+  scope: BrowsingScope;
   tempPath: string;
   directory: string;
   sourceUrl: string;
@@ -66,6 +68,8 @@ export class DownloadService {
   private readonly held = new Map<number, HeldDownload>();
   /** Finished downloads from private windows – memory only, gone when the last private window closes. */
   private privateFinished: DownloadEntry[] = [];
+  /** Browsing scope (private or onion) of every download that is kept in memory only. */
+  private readonly scopeOfId = new Map<number, BrowsingScope>();
   private nextPrivateId = -1;
   private notifyTimer: NodeJS.Timeout | null = null;
 
@@ -188,8 +192,8 @@ export class DownloadService {
     }
   }
 
-  install(session: Session, isPrivate: boolean): void {
-    session.on('will-download', (_event, item, webContents) => this.onWillDownload(item, webContents, isPrivate));
+  install(session: Session, scope: BrowsingScope): void {
+    session.on('will-download', (_event, item, webContents) => this.onWillDownload(item, webContents, scope));
   }
 
   private persist(record: { entry: DownloadEntry; persistent: boolean }): void {
@@ -201,7 +205,8 @@ export class DownloadService {
     }
   }
 
-  private onWillDownload(item: DownloadItem, webContents: WebContents | undefined, isPrivate: boolean): void {
+  private onWillDownload(item: DownloadItem, webContents: WebContents | undefined, scope: BrowsingScope): void {
+    const isPrivate = scope !== 'normal';
     const settings = this.services.settings.get();
     const filename = sanitizeFilename(item.getFilename());
     const dangerous = isDangerousFilename(filename);
@@ -234,9 +239,10 @@ export class DownloadService {
       endedAt: null,
     };
     entry.id = isPrivate ? this.nextPrivateId-- : this.services.downloadStore.insert(entry);
-    const record: ActiveDownload = { entry, item, persistent: !isPrivate, webContentsId: webContents?.id ?? null, lastBytes: 0, lastTime: Date.now(), speed: 0 };
+    if (isPrivate) this.scopeOfId.set(entry.id, scope);
+    const record: ActiveDownload = { entry, item, persistent: !isPrivate, scope, webContentsId: webContents?.id ?? null, lastBytes: 0, lastTime: Date.now(), speed: 0 };
     this.active.set(entry.id, record);
-    if (hold) this.held.set(entry.id, { entry, persistent: !isPrivate, tempPath: path, directory: dir, sourceUrl: url, finished: false, confirmed: false });
+    if (hold) this.held.set(entry.id, { entry, persistent: !isPrivate, scope, tempPath: path, directory: dir, sourceUrl: url, finished: false, confirmed: false });
 
     item.on('updated', (_e, state) => {
       const now = Date.now();
@@ -322,7 +328,8 @@ export class DownloadService {
     return { ...entry, bytesPerSecond: Math.round(item.isPaused() ? 0 : speed), secondsRemaining: item.isPaused() ? null : remaining, canResume: item.canResume() };
   }
 
-  list(includePrivate: boolean): DownloadEntry[] {
+  /** Downloads a window of `scope` may see: the stored ones plus the in-memory ones of its own scope. */
+  list(scope: BrowsingScope): DownloadEntry[] {
     const stored = this.services.downloadStore.list().map((e) => {
       const active = this.active.get(e.id);
       if (active) return this.live(active);
@@ -333,10 +340,11 @@ export class DownloadService {
       if (OPEN_DOWNLOAD_STATUSES.includes(e.status)) return { ...e, status: closedStatus(e) };
       return e;
     });
-    if (!includePrivate) return stored;
-    const privateActive = [...this.active.values()].filter((r) => !r.persistent).map((r) => this.live(r));
-    const privateHeld = [...this.held.values()].filter((h) => !h.persistent && h.finished && !this.privateFinished.includes(h.entry)).map((h) => h.entry);
-    return [...privateActive, ...privateHeld, ...this.privateFinished, ...stored].sort((a, b) => b.startedAt - a.startedAt);
+    if (scope === 'normal') return stored;
+    const privateActive = [...this.active.values()].filter((r) => !r.persistent && r.scope === scope).map((r) => this.live(r));
+    const privateHeld = [...this.held.values()].filter((h) => !h.persistent && h.scope === scope && h.finished && !this.privateFinished.includes(h.entry)).map((h) => h.entry);
+    const finished = this.privateFinished.filter((e) => this.scopeOfId.get(e.id) === scope);
+    return [...privateActive, ...privateHeld, ...finished, ...stored].sort((a, b) => b.startedAt - a.startedAt);
   }
 
   hasActiveDownloads(webContentsId: number): boolean {
@@ -404,10 +412,10 @@ export class DownloadService {
     this.notify(true);
   }
 
-  /** Called when the last private window closed. Unfinished and unconfirmed private downloads are removed. */
-  clearPrivate(): void {
+  /** Called when the last window of a private or onion scope closed. Its unfinished and unconfirmed downloads are removed. */
+  clearScope(scope: Exclude<BrowsingScope, 'normal'>): void {
     for (const record of this.active.values()) {
-      if (record.persistent) continue;
+      if (record.persistent || record.scope !== scope) continue;
       const partial = record.item.getSavePath();
       try {
         record.item.cancel();
@@ -417,11 +425,12 @@ export class DownloadService {
       this.removeFile(partial, 'partial private download');
     }
     for (const [id, heldRecord] of this.held) {
-      if (heldRecord.persistent) continue;
+      if (heldRecord.persistent || heldRecord.scope !== scope) continue;
       this.held.delete(id);
       this.removeFile(heldRecord.tempPath, 'unconfirmed private download');
     }
-    this.privateFinished = [];
+    this.privateFinished = this.privateFinished.filter((e) => this.scopeOfId.get(e.id) !== scope);
+    for (const [id, owner] of [...this.scopeOfId]) if (owner === scope && !this.active.has(id) && !this.held.has(id)) this.scopeOfId.delete(id);
     this.notify(true);
   }
 

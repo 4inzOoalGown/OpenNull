@@ -63,9 +63,9 @@ Geprüft am 9. Dezember 2026 auf Windows 11 x64 (Electron 45.6.1):
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` | ohne Fehler |
-| `npm test` (Unit-, Integrations- und Sicherheitstests) | 195 von 195 bestanden |
+| `npm test` (Unit-, Integrations- und Sicherheitstests) | 206 von 206 bestanden |
 | `npm run build` | erfolgreich |
-| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 70 von 70 bestanden |
+| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 90 von 90 bestanden |
 | Paketierung (`npm run dist`), signierte Pakete, Updates | nicht geprüft / nicht vorhanden |
 
 Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG_REPORT.md](docs/BUG_REPORT.md)):
@@ -92,6 +92,13 @@ Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG
 - **Mausgesten:** rechte Maustaste halten und ziehen: ← zurück, → vorwärts, ↓ neuer Tab, ↓→ Tab schliessen, ↑↓ neu laden.
   Ein normaler Rechtsklick öffnet weiterhin das Kontextmenü. Abschaltbar unter Einstellungen → Aussehen. Nur unter Windows
   getestet; unter Linux und macOS öffnet Chromium das Kontextmenü schon beim Drücken der Taste.
+- **OpenNull Onion (Tor-Fenster):** eigene Fenster, deren Verkehr nur über das offizielle Tor-Programm läuft
+  (`Alt+Umschalt+N`), inklusive `.onion`-Adressen, mit Panel für Verbinden/Trennen, Status, neue Verbindungskette,
+  neue Identität und Verbindungsprüfung. Ohne Tor-Verbindung lädt ein Onion-Fenster nichts – auch nicht direkt.
+  **Nicht gleichwertig mit dem Tor Browser:** Webseiten können Onion-Fenster an Browser-Merkmalen wiedererkennen.
+  Geprüft mit 20 automatischen Tests gegen ein Ersatz-Tor (Lecks, DNS, WebRTC, Trennung, Abstürze) und einmal von Hand
+  gegen das echte Tor-Netz. Dabei gefunden und behoben: ein DNS-Leck über `<link rel="dns-prefetch">` – DNS-Prefetching
+  ist deshalb jetzt im ganzen Browser aus. Einzelheiten und offene Risiken in [docs/ONION.md](docs/ONION.md).
 
 ## Installation
 
@@ -141,6 +148,7 @@ docs/                   Architektur, Datenschutz, Bedrohungsmodell, Testbericht,
 - [Sicherheit](SECURITY.md) und [Bedrohungsmodell](docs/THREAT_MODEL.md)
 - [Code-Signierung](CODE_SIGNING_POLICY.md) – geplant über SignPath, bisherige Versionen sind unsigniert
 - [Datenschutz und Netzwerkverbindungen](docs/PRIVACY.md)
+- [OpenNull Onion (Tor-Fenster): Bedrohungsmodell, Umsetzung, Tests, offene Risiken](docs/ONION.md)
 - [Testbericht mit Messwerten](docs/TEST_REPORT.md)
 - [Build und Release](docs/BUILD.md)
 - [Roadmap und offene Aufgaben](docs/ROADMAP.md)

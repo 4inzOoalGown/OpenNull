@@ -9,6 +9,7 @@ import { AuthService } from './auth.js';
 import { installContentIpc } from './content-ipc.js';
 import { DownloadService } from './downloads.js';
 import { installApiIpc } from './ipc.js';
+import { OnionService, bundledTor, type OnionOptions } from './onion/onion-service.js';
 import { PATHS } from './paths.js';
 import { PermissionService } from './permissions.js';
 import { registerInternalScheme } from './protocol.js';
@@ -40,10 +41,24 @@ export interface StartOptions {
   filterWorker?: { path: string; timeoutMs: number };
   /** Points the YouTube module at a local stand-in page (tests). */
   youtubeTesting?: { hosts: string[]; rewrite: (rule: string) => string };
+  /** OpenNull Onion: stand-in Tor and check address (tests). */
+  onion?: OnionOptions;
 }
 
 function urlsFromArgv(argv: string[]): string[] {
   return argv.slice(1).filter((arg) => isHttpUrl(arg) && arg.length < 4096);
+}
+
+/**
+ * DNS prefetching off in every page process. Electron hands a page's DNS hints (<link rel="dns-prefetch">)
+ * straight to the host resolver, ignoring the session's proxy: in an Onion window that was a DNS lookup
+ * outside Tor (found by tests/e2e/onion.ts). In normal windows it let pages trigger lookups for hosts
+ * that are never loaded. Appended after any value given on the command line, so it cannot be switched back on.
+ */
+function disableDnsPrefetching(): void {
+  const ours = 'dnsPrefetchingEnabled=false';
+  const given = app.commandLine.getSwitchValue('blink-settings');
+  app.commandLine.appendSwitch('blink-settings', given ? `${given},${ours}` : ours);
 }
 
 /** Things that must happen before Electron's `ready` event. */
@@ -53,6 +68,7 @@ export function prepareApp(options: StartOptions = {}): void {
   // Portable build: keep the profile next to the executable instead of in the user's AppData.
   else if (process.env.PORTABLE_EXECUTABLE_DIR) app.setPath('userData', join(process.env.PORTABLE_EXECUTABLE_DIR, `${BRANDING.productName}-Data`));
   registerInternalScheme();
+  disableDnsPrefetching();
   // No remote debugging port, no default menu with developer shortcuts for the trusted UI.
   Menu.setApplicationMenu(null);
 }
@@ -93,11 +109,13 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     if (youtubeChanged) services.youtube.onSettingsChanged(previous.youtube.disabledPatches);
     if (youtubeChanged || JSON.stringify(previous.adblock) !== JSON.stringify(saved.adblock)) services.adblock.onSettingsChanged();
     if (youtubeChanged) services.windows.broadcast('youtube-status', services.youtube.status());
-    if (previous.tabs.blockAutoplay !== saved.tabs.blockAutoplay) services.windows.onWebPreferencesChanged();
+    if (previous.tabs.blockAutoplay !== saved.tabs.blockAutoplay || previous.onion.javascript !== saved.onion.javascript) services.windows.onWebPreferencesChanged();
+    if (previous.onion.letterboxing !== saved.onion.letterboxing) for (const window of services.windows.windows) if (window.isOnion) window.relayout();
     if (previous.appearance.forceDarkPages !== saved.appearance.forceDarkPages) services.windows.refreshPageColors();
     if (previous.privacy.webrtcPolicy !== saved.privacy.webrtcPolicy) {
       const policy = saved.privacy.webrtcPolicy === 'default' ? 'default' : saved.privacy.webrtcPolicy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp';
-      for (const window of services.windows.windows) for (const tab of window.tabs) if (tab.kind === 'web') tab.webContents?.setWebRTCIPHandlingPolicy(policy);
+      // Onion windows keep their own, strictest policy.
+      for (const window of services.windows.windows) if (!window.isOnion) for (const tab of window.tabs) if (tab.kind === 'web') tab.webContents?.setWebRTCIPHandlingPolicy(policy);
     }
     services.windows.broadcast('settings-changed', saved);
     return saved;
@@ -109,7 +127,9 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
   services.auth = new AuthService(services);
   services.youtube = new YouTubeService(services, options.youtubeTesting ?? null);
   services.downloads = new DownloadService(services);
+  services.onion = new OnionService(services, options.onion, () => bundledTor(PATHS.torDir));
   services.sessions = new WebSessions(services);
+  services.sessions.onionHooks = { configure: (target) => services.onion.configureSession(target), gate: (target, details) => services.onion.gate(target, details) };
 
   const systemSession = services.sessions.system;
   const fetchText = options.filterFetch ?? createTextFetcher((url, init) => net.fetch(url, { ...init, session: systemSession } as RequestInit) as never);
@@ -193,6 +213,7 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     // then 'will-quit'. The session is saved here, while all windows still exist, and frozen –
     // otherwise the windows closing one after another would overwrite it with fewer and fewer tabs.
     runShutdownSteps([
+      ['tor', () => services.onion.shutdown()],
       ['downloads', () => services.downloads.shutdown()],
       ['session', () => services.windows.markCleanExit()],
     ]);
@@ -209,6 +230,8 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
           ] as const)
         : []),
       ['windows', () => services.windows.stop()],
+      // Also here: the quit may not have passed through 'before-quit' (e.g. last window closed).
+      ['tor', () => services.onion.shutdown()],
       ['filters', () => services.adblock.stop()],
       ['statistics', () => services.stats.flush()],
       ['database', () => services.db.close()],

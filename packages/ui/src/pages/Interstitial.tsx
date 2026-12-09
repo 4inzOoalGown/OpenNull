@@ -18,7 +18,7 @@ export function InterstitialPage() {
   return (
     <div className={`interstitial${danger ? ' danger' : ''}`}>
       <div className="box" role="alert">
-        <div className="icon"><Icon name={info.kind === 'network' || info.kind === 'crash' ? 'info' : 'warning'} size={28} /></div>
+        <div className="icon"><Icon name={info.kind === 'onion-only' || info.kind === 'onion-offline' ? 'onion' : info.kind === 'network' || info.kind === 'crash' ? 'info' : 'warning'} size={28} /></div>
         <h1>{t(`inter.${info.kind}.title`)}</h1>
         <p>{t(`inter.${info.kind}.text`, { host: info.host, detail: info.detail })}</p>
         <p className="muted small selectable url">{info.url}</p>

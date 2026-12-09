@@ -22,6 +22,8 @@ eigene Sitzung ohne Cookies.
 | SponsorBlock | sponsor.ajay.app | beim Öffnen eines YouTube-Videos | die ersten 4 Zeichen des SHA-256-Hashes der Video-ID und die gewählten Kategorien | **standardmässig aus** |
 | Update-Prüfung | api.github.com | nur auf Knopfdruck | IP-Adresse | wird nie automatisch ausgeführt |
 | Favicons | die besuchte Webseite | beim Laden einer Seite | normale Anfrage in der Sitzung des Tabs | – |
+| Tor-Netzwerk (OpenNull Onion) | Tor-Verzeichnisserver und -Knoten | nur wenn ein Onion-Fenster geöffnet oder im Onion-Panel *Verbinden* gedrückt wird | was Tor für den Verbindungsaufbau braucht; der Provider sieht, dass Tor benutzt wird | Trennen im Onion-Panel; ohne Onion-Fenster startet Tor nie |
+| Verbindungsprüfung (OpenNull Onion) | check.torproject.org, **über Tor** | nur auf Knopfdruck im Onion-Panel | Anfrage vom Tor-Ausgang aus | wird nie automatisch ausgeführt |
 
 **Nicht geprüft:** Ob Chromium innerhalb von Electron darüber hinaus eigene Hintergrundverbindungen aufbaut, wurde
 nicht mit einem Netzwerkmitschnitt gemessen. Electron enthält keine Google-Dienste wie Safe Browsing, Sync oder

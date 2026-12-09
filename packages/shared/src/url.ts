@@ -1,4 +1,5 @@
 import { BRANDING } from './branding.js';
+import { isOnionHost } from './onion.js';
 
 export function safeParseUrl(input: string): URL | null {
   try {
@@ -74,7 +75,8 @@ export function resolveAddressInput(rawInput: string, searchTemplate: string): R
     DOMAIN_LIKE.test(hostPart) || IPV4.test(hostPart) || hostPart === 'localhost' || hostPart.endsWith('.localhost') || /^\[[0-9a-f:]+\]$/i.test(hostPart);
   if (!looksLikeHost) return search();
 
-  const scheme = isLocalOrPrivateHost(hostPart) ? 'http' : 'https';
+  // Onion services are encrypted end to end by Tor; most of them only answer plain http://.
+  const scheme = isLocalOrPrivateHost(hostPart) || isOnionHost(hostPart) ? 'http' : 'https';
   const parsed = safeParseUrl(`${scheme}://${input}`);
   if (!parsed) return search();
   return { kind: 'url', url: parsed.href, schemeAdded: true };

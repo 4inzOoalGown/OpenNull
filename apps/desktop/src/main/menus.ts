@@ -34,8 +34,14 @@ export function showPageContextMenu(services: Services, tab: Tab, params: Contex
     const link = params.linkURL;
     items.push(
       { label: t('menu.openLinkTab'), click: () => window.createTab({ url: link, background: true, openerTab: tab }) },
-      { label: t('menu.openLinkWindow'), click: () => services.windows.createWindow({ isPrivate: window.isPrivate, urls: [link] }) },
-      { label: t('menu.openLinkPrivate'), click: () => services.windows.createWindow({ isPrivate: true, urls: [link] }) },
+      // A new window of the same kind: a link from an Onion window never ends up outside Tor.
+      { label: t('menu.openLinkWindow'), click: () => services.windows.createWindow({ isPrivate: window.isPrivate, onion: window.isOnion, urls: [link] }) },
+      ...(window.isOnion
+        ? []
+        : [
+            { label: t('menu.openLinkPrivate'), click: () => services.windows.createWindow({ isPrivate: true, urls: [link] }) },
+            { label: t('menu.openLinkOnion'), click: () => services.onion.newWindow(link) },
+          ]),
       { label: t('menu.copyLink'), click: () => clipboard.writeText(link) },
       { type: 'separator' },
     );
@@ -151,6 +157,8 @@ export function showAppMenu(services: Services, window: BrowserWindowController)
     { label: t('menu.newTab'), accelerator: 'Ctrl+T', registerAccelerator: false, click: () => window.createTab({}) },
     { label: t('menu.newWindow'), accelerator: 'Ctrl+N', registerAccelerator: false, click: () => services.windows.createWindow({ isPrivate: false }) },
     { label: t('menu.newPrivateWindow'), accelerator: 'Ctrl+Shift+N', registerAccelerator: false, click: () => services.windows.createWindow({ isPrivate: true }) },
+    { label: t('menu.newOnionWindow'), accelerator: 'Alt+Shift+N', registerAccelerator: false, click: () => services.onion.newWindow() },
+    { label: t('menu.onionPanel'), click: open('onion') },
     { type: 'separator' },
     { label: t('menu.bookmarks'), accelerator: 'Ctrl+Shift+O', registerAccelerator: false, click: open('bookmarks') },
     { label: t('menu.history'), accelerator: 'Ctrl+H', registerAccelerator: false, click: open('history') },

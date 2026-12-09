@@ -14,6 +14,16 @@ function baselineDataDir(): string {
   return join(DIST, '..', 'baseline');
 }
 
+/**
+ * Tor (OpenNull Onion): the official Tor Expert Bundle, unpacked (tor/tor.exe, data/geoip*).
+ * Packaged: <install dir>/resources/tor. Development: apps/desktop/vendor/tor (created by `npm run fetch-tor`).
+ */
+function torDir(): string {
+  const packaged = typeof process.resourcesPath === 'string' ? join(process.resourcesPath, 'tor') : '';
+  if (packaged && existsSync(packaged)) return packaged;
+  return join(DIST, '..', 'vendor', 'tor');
+}
+
 export const PATHS = {
   rendererDir: join(DIST, 'renderer'),
   contentPreload: join(DIST, 'preload', 'content.cjs'),
@@ -24,4 +34,5 @@ export const PATHS = {
   /** Baseline manifest; inside the application archive, i.e. covered by its integrity check. */
   baselineManifest: join(DIST, 'assets', 'baseline-manifest.json'),
   baselineData: baselineDataDir(),
+  torDir: torDir(),
 } as const;

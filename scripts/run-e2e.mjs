@@ -47,6 +47,15 @@ const SUITES = [
   restart('clear-on-exit'),
   restart('downloads'),
   restart('downloads-crash', true),
+  { id: 'onion', steps: [{ script: 'onion.cjs', env: {}, results: 'results-onion.json' }] },
+  {
+    id: 'onion-crash',
+    shared: true,
+    steps: [
+      { script: 'onion.cjs', env: { ONION_PHASE: 'crash-1' }, results: 'results-onion-crash-1.json', mayDie: true, noResults: true },
+      { script: 'onion.cjs', env: { ONION_PHASE: 'crash-2' }, results: 'results-onion-crash-2.json' },
+    ],
+  },
 ];
 
 const wanted = process.argv.slice(2);
@@ -56,12 +65,16 @@ let failed = false;
 let meta = {};
 for (const suite of selected) {
   console.log(`\n=== ${suite.id}`);
-  const shared = suite.shared ? { RESTART_DIR: mkdtempSync(join(tmpdir(), 'browser-restart-')), RESTART_PORT: String(await freePort()) } : {};
+  const sharedDir = suite.shared ? mkdtempSync(join(tmpdir(), 'browser-restart-')) : '';
+  const sharedPort = suite.shared ? String(await freePort()) : '';
+  const shared = suite.shared ? { RESTART_DIR: sharedDir, RESTART_PORT: sharedPort, ONION_DIR: sharedDir, ONION_PORT: sharedPort } : {};
   for (const step of suite.steps) {
     const file = join(out, step.results);
     rmSync(file, { force: true });
     const run = spawnSync(electron, [join(root, 'apps', 'desktop', 'dist', 'e2e', step.script)], { cwd: root, env: { ...process.env, ...shared, ...step.env }, stdio: 'inherit', timeout: 15 * 60_000 });
     if (run.status !== 0 && !step.mayDie) failed = true;
+    // A phase that ends by dying on purpose writes no results of its own.
+    if (step.noResults) continue;
     if (!existsSync(file)) {
       failed = true;
       merged.push({ suite: suite.id, name: `${suite.id}: step did not finish (${step.results})`, status: 'fail', detail: `exit code ${run.status}, signal ${run.signal}`, ms: 0 });

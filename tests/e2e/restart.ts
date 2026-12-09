@@ -136,10 +136,10 @@ async function prepare(): Promise<void> {
       tab.navigateInput(site('/'));
       await waitFor(() => tab.kind === 'web' && !tab.loading, 'page');
       tab.webContents!.downloadURL(site('/setup.exe'));
-      await waitFor(() => services.downloads.list(false).find((d) => d.filename === 'setup.exe' && d.receivedBytes === 2048 && d.status === 'awaiting-confirmation'), 'held executable');
+      await waitFor(() => services.downloads.list('normal').find((d) => d.filename === 'setup.exe' && d.receivedBytes === 2048 && d.status === 'awaiting-confirmation'), 'held executable');
       await waitFor(() => existsSync(join(downloadDir, 'setup.exe.unconfirmed')), 'parked file written');
       tab.webContents!.downloadURL(site('/slow.bin'));
-      await waitFor(() => services.downloads.list(false).find((d) => d.filename === 'slow.bin' && d.receivedBytes > 16_000 && d.status === 'progressing'), 'slow download running');
+      await waitFor(() => services.downloads.list('normal').find((d) => d.filename === 'slow.bin' && d.receivedBytes > 16_000 && d.status === 'progressing'), 'slow download running');
       await sleep(700); // let the progress reach the database
       console.log(`      files while downloading: ${readdirSync(downloadDir).join(', ')}`);
     });
@@ -203,7 +203,7 @@ async function check(): Promise<void> {
 
   if (scenario === 'downloads' || scenario === 'downloads-crash') {
     await test(`${scenario}: unfinished downloads are reported correctly and leave no half-written files`, async () => {
-      const list = services.downloads.list(false);
+      const list = services.downloads.list('normal');
       const slow = list.find((d) => d.filename === 'slow.bin');
       const exe = list.find((d) => d.filename === 'setup.exe');
       assert(slow && exe, 'both entries still listed');

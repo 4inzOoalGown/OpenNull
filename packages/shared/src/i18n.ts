@@ -25,6 +25,8 @@ export const MENU_STRINGS = {
   'interstitial.title.network': ['Seite nicht erreichbar – {host}', 'Site cannot be reached – {host}'],
   'interstitial.title.crash': ['Seite abgestürzt – {host}', 'Page crashed – {host}'],
   'interstitial.title.blocked-ad-redirect': ['Werbe-Weiterleitung blockiert – {host}', 'Ad redirect blocked – {host}'],
+  'interstitial.title.onion-only': ['Onion-Adresse – {host}', 'Onion address – {host}'],
+  'interstitial.title.onion-offline': ['Tor nicht verbunden – {host}', 'Tor not connected – {host}'],
   'menu.newTab': ['Neuer Tab', 'New tab'],
   'menu.newWindow': ['Neues Fenster', 'New window'],
   'menu.newPrivateWindow': ['Neues privates Fenster', 'New private window'],
@@ -96,4 +98,8 @@ export const MENU_STRINGS = {
   'dialog.reset': ['Zurücksetzen', 'Reset'],
   'dialog.cancel': ['Abbrechen', 'Cancel'],
   'dialog.privateSuffix': ['Privat', 'Private'],
+  'dialog.onionSuffix': ['Onion – über Tor', 'Onion – via Tor'],
+  'menu.newOnionWindow': ['Neues Onion-Fenster (Tor)', 'New Onion window (Tor)'],
+  'menu.onionPanel': ['OpenNull Onion…', 'OpenNull Onion…'],
+  'menu.openLinkOnion': ['Link in Onion-Fenster öffnen', 'Open link in Onion window'],
 } as const satisfies Dictionary;

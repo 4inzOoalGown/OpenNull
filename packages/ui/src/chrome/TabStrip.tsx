@@ -1,6 +1,6 @@
 import { useState, type DragEvent } from 'react';
-import type { TabGroup, TabState, WindowState } from '@browser/shared';
-import { call } from '../api.js';
+import { internalUrl, type TabGroup, type TabState, type WindowState } from '@browser/shared';
+import { call, useOnionStatus } from '../api.js';
 import { Icon } from '../icons.js';
 import { useT } from '../i18n.js';
 
@@ -102,7 +102,8 @@ export function TabStrip({ state, onEditGroup }: { state: WindowState; onEditGro
 
   return (
     <div className={`tabstrip${state.platform === 'darwin' ? ' mac' : ''}`} role="tablist" onDoubleClick={(e) => e.target === e.currentTarget && void call('window.control', 'maximize')}>
-      {state.private && (
+      {state.onion && <OnionChip />}
+      {state.private && !state.onion && (
         <span className="private-chip">
           <Icon name="eyeOff" size={13} />
           {t('tab.private')}
@@ -113,5 +114,19 @@ export function TabStrip({ state, onEditGroup }: { state: WindowState; onEditGro
         <Icon name="plus" />
       </button>
     </div>
+  );
+}
+
+/** Onion windows: what Tor reports, at a glance; a click opens the Onion panel. */
+function OnionChip() {
+  const t = useT();
+  const status = useOnionStatus();
+  const phase = status?.phase ?? 'off';
+  const label = phase === 'connected' ? t('onion.chip.connected') : phase === 'starting' ? t('onion.chip.starting', { n: status?.progress ?? 0 }) : t(`onion.chip.${phase}`);
+  return (
+    <button className={`private-chip onion-chip ${phase}`} title={t('onion.chip.title')} onClick={() => void call('tabs.create', { url: internalUrl('onion') })}>
+      <Icon name="onion" size={13} />
+      {label}
+    </button>
   );
 }

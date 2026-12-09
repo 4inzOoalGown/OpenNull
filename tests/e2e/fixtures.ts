@@ -73,6 +73,8 @@ function sitePages(port: number): Record<string, string> {
   return {
     '/': page('Fixture Home', '<h1 id="h">Hello from fixture</h1><a id="l" href="/second.html">second</a>'),
     '/second.html': page('Second', '<p>second page</p>'),
+    // Positive control of the Onion DNS test: a normal window asked to prefetch a name.
+    '/prefetch.html': page('Prefetch', '<p>prefetch</p>', '<link rel="dns-prefetch" href="//prefetch-probe.opennull.invalid">'),
     // Plain light page with a light frame of another site (own renderer process) on the right half.
     '/light.html': page(
       'Light',

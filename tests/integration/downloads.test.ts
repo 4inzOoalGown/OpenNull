@@ -66,7 +66,7 @@ function services() {
 function start(): { service: InstanceType<typeof DownloadService>; download: (item: Record<string, unknown>) => void } {
   const service = new DownloadService(services());
   let listener: ((event: unknown, item: unknown, webContents: unknown) => void) | null = null;
-  service.install({ on: (_name: string, cb: typeof listener) => (listener = cb) } as never, false);
+  service.install({ on: (_name: string, cb: typeof listener) => (listener = cb) } as never, 'normal');
   return { service, download: (item) => listener!({}, item, undefined) };
 }
 const byName = (name: string): DownloadEntry => store.list(10_000).find((e) => e.filename === name)!;
@@ -120,7 +120,7 @@ describe('downloads: shutdown with a file Windows will not let go (DL-001)', () 
     const second = start();
     expect(existsSync(stuckPath)).toBe(true);
     expect(byName('setup.exe').status).toBe('awaiting-confirmation');
-    expect(second.service.list(false).find((e) => e.filename === 'setup.exe')?.status).toBe('cancelled');
+    expect(second.service.list('normal').find((e) => e.filename === 'setup.exe')?.status).toBe('cancelled');
     second.service.shutdown();
 
     // Start after the lock was released: the leftover is removed and the entry is closed.

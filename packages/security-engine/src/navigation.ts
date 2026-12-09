@@ -1,4 +1,4 @@
-import { BRANDING, isLocalOrPrivateHost, safeParseUrl } from '@browser/shared';
+import { BRANDING, isLocalOrPrivateHost, isOnionHost, safeParseUrl } from '@browser/shared';
 
 export type NavigationVerdict = 'allow' | 'block';
 
@@ -44,7 +44,7 @@ export function isAllowedBrowserInitiated(targetUrl: string): boolean {
 export function shouldUpgradeToHttps(targetUrl: string, allowedHttpHosts: ReadonlySet<string>): string | null {
   const url = safeParseUrl(targetUrl);
   if (!url || url.protocol !== 'http:') return null;
-  if (isLocalOrPrivateHost(url.hostname) || allowedHttpHosts.has(url.hostname)) return null;
+  if (isLocalOrPrivateHost(url.hostname) || isOnionHost(url.hostname) || allowedHttpHosts.has(url.hostname)) return null;
   url.protocol = 'https:';
   if (url.port === '80') url.port = '';
   return url.href;

@@ -1,12 +1,14 @@
 import type { Settings, SettingsPatch, ProtectionLevel, SiteSettings, SiteSettingKey } from './settings.js';
 import type { SearchEngine } from './search-engines.js';
+import type { OnionCheckResult, OnionStatus } from './onion.js';
 
 export type StatCategory = 'ads' | 'trackers' | 'popups' | 'dangerous' | 'httpsUpgrades' | 'paramsStripped';
 export const STAT_CATEGORIES: readonly StatCategory[] = ['ads', 'trackers', 'popups', 'dangerous', 'httpsUpgrades', 'paramsStripped'];
 export type BlockCounts = Record<StatCategory, number>;
 export const emptyCounts = (): BlockCounts => ({ ads: 0, trackers: 0, popups: 0, dangerous: 0, httpsUpgrades: 0, paramsStripped: 0 });
 
-export type ConnectionState = 'secure' | 'insecure' | 'internal' | 'local' | 'none';
+/** 'onion': an onion service, end-to-end encrypted by Tor itself (also over http://). */
+export type ConnectionState = 'secure' | 'insecure' | 'internal' | 'local' | 'onion' | 'none';
 
 export type PageColors = 'dark' | 'own' | null;
 
@@ -44,6 +46,8 @@ export interface TabGroup {
 export interface WindowState {
   id: number;
   private: boolean;
+  /** An OpenNull Onion window (also private: nothing is stored). */
+  onion: boolean;
   tabs: TabState[];
   activeTabId: number | null;
   groups: TabGroup[];
@@ -329,7 +333,7 @@ export interface SiteDataEntry {
 }
 
 export interface InterstitialInfo {
-  kind: 'dangerous' | 'http' | 'certificate' | 'network' | 'crash' | 'blocked-ad-redirect' | 'lookalike';
+  kind: 'dangerous' | 'http' | 'certificate' | 'network' | 'crash' | 'blocked-ad-redirect' | 'lookalike' | 'onion-only' | 'onion-offline';
   url: string;
   host: string;
   detail: string;
@@ -424,7 +428,18 @@ export interface BrowserApi {
   'data.import': (arg: null) => boolean;
   'data.resetAll': (arg: null) => void;
   // --- internal pages only
-  'page.context': (arg: null) => { private: boolean; restoredAfterCrash: boolean };
+  'page.context': (arg: null) => { private: boolean; onion: boolean; restoredAfterCrash: boolean };
+  // --- OpenNull Onion (internal pages and toolbar)
+  'onion.status': (arg: null) => OnionStatus;
+  'onion.connect': (arg: null) => void;
+  'onion.disconnect': (arg: null) => void;
+  /** New circuits for the Onion windows; cookies and open pages stay. */
+  'onion.newCircuit': (arg: null) => void;
+  /** Closes every Onion window, discards all Onion data and asks Tor for new circuits. */
+  'onion.newIdentity': (arg: null) => void;
+  'onion.newWindow': (arg: { url?: string }) => void;
+  /** Explicit check through Tor against check.torproject.org. */
+  'onion.check': (arg: null) => OnionCheckResult;
   'page.navigate': (arg: string) => void;
   'page.openTab': (arg: string) => void;
   'interstitial.info': (arg: null) => InterstitialInfo | null;
@@ -458,6 +473,7 @@ export interface BrowserEvents {
   'auth-request': AuthRequest[];
   'find-result': { tabId: number; matches: number; activeMatch: number };
   'ui-command': 'focus-address' | 'open-find' | 'close-overlays' | 'bookmark-current';
+  'onion-status': OnionStatus;
 }
 export type BrowserEventName = keyof BrowserEvents;
 

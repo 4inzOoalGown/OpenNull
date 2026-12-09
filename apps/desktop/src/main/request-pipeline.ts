@@ -1,7 +1,8 @@
 import type { Session, OnBeforeRequestListenerDetails, CallbackResponse, OnHeadersReceivedListenerDetails, HeadersReceivedResponse, OnBeforeSendHeadersListenerDetails, BeforeSendResponse } from 'electron';
-import { IPC_CONTENT_COLLAPSE, hostnameOf, type FilterLogEntry, type InterstitialInfo, type StatCategory } from '@browser/shared';
+import { IPC_CONTENT_COLLAPSE, hostnameOf, type BrowsingScope, type FilterLogEntry, type InterstitialInfo, type StatCategory } from '@browser/shared';
 import { isThirdParty, registrableDomain, stripTrackingParams } from '@browser/privacy-engine';
 import { detectLookalike, shouldUpgradeToHttps } from '@browser/security-engine';
+import { isOnionHost } from '@browser/shared';
 import type { Services } from './services.js';
 
 /** What the pipeline needs to know about the tab a request belongs to. */
@@ -9,6 +10,7 @@ export interface PageContext {
   tabId: number;
   pageUrl: string;
   isPrivate: boolean;
+  scope: BrowsingScope;
   recordBlocked(category: StatCategory): void;
   showInterstitial(info: InterstitialInfo, onProceed: (() => void) | null): void;
   noteHttpsUpgrade(originalUrl: string): void;
@@ -28,11 +30,12 @@ const LOG_LIMIT = 1000;
 export class RequestPipeline {
   /**
    * Decisions the user made on warning pages, valid until restart: hosts opened over plain HTTP and
-   * hosts opened despite a warning. Private windows have their own set, dropped with the private session.
+   * hosts opened despite a warning. Private and Onion windows have their own sets, dropped with their session.
    */
-  private readonly overrides = {
+  private readonly overrides: Record<BrowsingScope, { http: Set<string>; bypassed: Set<string> }> = {
     normal: { http: new Set<string>(), bypassed: new Set<string>() },
     private: { http: new Set<string>(), bypassed: new Set<string>() },
+    onion: { http: new Set<string>(), bypassed: new Set<string>() },
   };
   /** Frames that have blocked images / frames to collapse, flushed in one message per frame. */
   private readonly collapseQueue = new Map<Electron.WebFrameMain, string[]>();
@@ -48,11 +51,24 @@ export class RequestPipeline {
 
   constructor(private readonly services: Services, private readonly lookupContext: (webContentsId: number | undefined) => PageContext | null) {}
 
-  install(session: Session): void {
+  /**
+   * `gate` runs before everything else and may refuse a request outright (OpenNull Onion: nothing
+   * leaves an Onion session unless Tor is connected). If it throws, the request is refused.
+   */
+  install(session: Session, scope: BrowsingScope, gate?: (details: OnBeforeRequestListenerDetails) => boolean): void {
     session.webRequest.onBeforeRequest({ urls: ['<all_urls>'] }, (details, callback) => {
+      if (gate) {
+        let open = false;
+        try {
+          open = gate(details);
+        } catch {
+          open = false;
+        }
+        if (!open) return callback({ cancel: true });
+      }
       const decide = () => {
         try {
-          callback(this.onBeforeRequest(details));
+          callback(this.onBeforeRequest(details, scope));
         } catch (error) {
           console.error('[pipeline] onBeforeRequest failed', error);
           callback({});
@@ -83,22 +99,19 @@ export class RequestPipeline {
     });
   }
 
-  private overridesFor(isPrivate: boolean | undefined): { http: Set<string>; bypassed: Set<string> } {
-    return isPrivate ? this.overrides.private : this.overrides.normal;
-  }
-  allowHttp(host: string, isPrivate: boolean): void {
-    this.overridesFor(isPrivate).http.add(host);
+  allowHttp(host: string, scope: BrowsingScope): void {
+    this.overrides[scope].http.add(host);
   }
   clearOverrides(): void {
-    for (const kind of [this.overrides.normal, this.overrides.private]) {
+    for (const kind of Object.values(this.overrides)) {
       kind.http.clear();
       kind.bypassed.clear();
     }
   }
-  /** Last private window closed. */
-  clearPrivate(): void {
-    this.overrides.private.http.clear();
-    this.overrides.private.bypassed.clear();
+  /** Last window of a private or Onion scope closed. */
+  clearScope(scope: Exclude<BrowsingScope, 'normal'>): void {
+    this.overrides[scope].http.clear();
+    this.overrides[scope].bypassed.clear();
   }
 
   /**
@@ -134,10 +147,10 @@ export class RequestPipeline {
     }, 40);
   }
 
-  private record(ctx: PageContext | null, pageHost: string, category: StatCategory): void {
+  private record(ctx: PageContext | null, scope: BrowsingScope, pageHost: string, category: StatCategory): void {
     ctx?.recordBlocked(category);
-    // Private windows leave no trace in persistent statistics.
-    if (!ctx?.isPrivate) this.services.stats.record(pageHost, category);
+    // Private and Onion windows leave no trace in persistent statistics.
+    if (scope === 'normal') this.services.stats.record(pageHost, category);
   }
 
   private addLog(entry: Omit<FilterLogEntry, 'time'>): void {
@@ -165,7 +178,7 @@ export class RequestPipeline {
     }
   }
 
-  private onBeforeRequest(details: OnBeforeRequestListenerDetails): CallbackResponse {
+  private onBeforeRequest(details: OnBeforeRequestListenerDetails, scope: BrowsingScope): CallbackResponse {
     const url = details.url;
     const scheme = url.slice(0, url.indexOf(':'));
     if (scheme !== 'http' && scheme !== 'https' && scheme !== 'ws' && scheme !== 'wss') return {};
@@ -182,12 +195,18 @@ export class RequestPipeline {
     const type = details.resourceType;
     const engines = services.adblock.engines;
     const tabId = ctx?.tabId ?? -1;
-    const overrides = this.overridesFor(ctx?.isPrivate);
+    const overrides = this.overrides[scope];
+    // .onion names exist only inside Tor (RFC 7686). Outside an Onion window they never leave the
+    // browser – not even as a DNS query; the user is offered to open the address in an Onion window.
+    if (scope !== 'onion' && isOnionHost(requestHost)) {
+      if (isMain && ctx) ctx.showInterstitial({ kind: 'onion-only', url, host: requestHost, detail: '', canProceed: true }, () => this.services.onion.newWindow(url));
+      return { cancel: true };
+    }
 
     // 1. Dangerous destinations.
     if (settings.security.blockDangerousSites && !overrides.bypassed.has(requestHost)) {
       if (services.adblock.isDangerous({ url, type, sourceUrl: pageUrl })) {
-        this.record(ctx, pageHost, 'dangerous');
+        this.record(ctx, scope, pageHost, 'dangerous');
         this.addLog({ tabId, url, type, action: 'dangerous', category: 'dangerous', filter: 'malware/phishing list', pageHost });
         if (isMain && ctx) {
           ctx.showInterstitial({ kind: 'dangerous', url, host: requestHost, detail: '', canProceed: true }, () => overrides.bypassed.add(requestHost));
@@ -197,7 +216,7 @@ export class RequestPipeline {
       if (isMain && ctx && settings.security.lookalikeWarning) {
         const lookalike = detectLookalike(requestHost, registrableDomain(requestHost));
         if (lookalike) {
-          this.record(ctx, pageHost, 'dangerous');
+          this.record(ctx, scope, pageHost, 'dangerous');
           ctx.showInterstitial({ kind: 'lookalike', url, host: requestHost, detail: lookalike.legitimateDomain, canProceed: true }, () => overrides.bypassed.add(requestHost));
           return { cancel: true };
         }
@@ -212,7 +231,7 @@ export class RequestPipeline {
         const upgraded = shouldUpgradeToHttps(url, overrides.http);
         if (upgraded) {
           ctx?.noteHttpsUpgrade(url);
-          this.record(ctx, pageHost, 'httpsUpgrades');
+          this.record(ctx, scope, pageHost, 'httpsUpgrades');
           return { redirectURL: upgraded };
         }
       }
@@ -220,7 +239,7 @@ export class RequestPipeline {
       if (details.method === 'GET' && (site.stripTrackingParams ?? settings.privacy.stripTrackingParams)) {
         const cleaned = stripTrackingParams(url);
         if (cleaned) {
-          this.record(ctx, pageHost, 'paramsStripped');
+          this.record(ctx, scope, pageHost, 'paramsStripped');
           return { redirectURL: cleaned };
         }
       }
@@ -241,26 +260,26 @@ export class RequestPipeline {
         if (isMain) {
           // Plain network filters must not block whole documents; only explicit $document rules do.
           if (!result.explicitDocument() || overrides.bypassed.has(requestHost)) return {};
-          this.record(ctx, pageHost, 'ads');
+          this.record(ctx, scope, pageHost, 'ads');
           this.addLog({ tabId, url, type, action: 'block', category: 'ads', filter: result.describe(), pageHost });
           ctx?.showInterstitial({ kind: 'blocked-ad-redirect', url, host: requestHost, detail: result.describe(), canProceed: true }, () => overrides.bypassed.add(requestHost));
           return { cancel: true };
         }
         const category: StatCategory = engines.tracker.match({ url, type, sourceUrl: pageUrl }).action === 'block' ? 'trackers' : 'ads';
-        this.record(ctx, pageHost, category);
+        this.record(ctx, scope, pageHost, category);
         this.addLog({ tabId, url, type, action: 'block', category, filter: result.describe(), pageHost });
         if (settings.adblock.cosmetic && site.cosmetic !== false) this.queueCollapse(details);
         return { cancel: true };
       }
       case 'redirect': {
-        this.record(ctx, pageHost, 'ads');
+        this.record(ctx, scope, pageHost, 'ads');
         this.addLog({ tabId, url, type, action: 'redirect', category: 'ads', filter: result.describe(), pageHost });
         return result.targetUrl ? { redirectURL: result.targetUrl } : { cancel: true };
       }
       case 'rewrite': {
         const allowed = (isMain || type === 'subFrame') && details.method === 'GET' && (site.stripTrackingParams ?? settings.privacy.stripTrackingParams);
         if (allowed && result.targetUrl) {
-          this.record(ctx, pageHost, 'paramsStripped');
+          this.record(ctx, scope, pageHost, 'paramsStripped');
           return { redirectURL: result.targetUrl };
         }
         return {};

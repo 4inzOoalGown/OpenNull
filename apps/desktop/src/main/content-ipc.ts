@@ -1,6 +1,6 @@
 import { ipcMain } from 'electron';
 import {
-  IPC_CONTENT_DOM, IPC_CONTENT_EVENT, IPC_CONTENT_INIT, IPC_CONTENT_SPONSOR, IPC_CONTENT_YT_PROBE, IPC_CONTENT_YT_REPORT, hostnameOf, isHttpUrl, siteAllowsAutoplay,
+  type BrowsingScope, IPC_CONTENT_DOM, IPC_CONTENT_EVENT, IPC_CONTENT_INIT, IPC_CONTENT_SPONSOR, IPC_CONTENT_YT_PROBE, IPC_CONTENT_YT_REPORT, hostnameOf, isHttpUrl, siteAllowsAutoplay,
   type ContentInit, type SponsorSegment,
 } from '@browser/shared';
 import { buildLookupUrl, isValidVideoId, parseLookupResponse } from '@browser/privacy-engine';
@@ -9,11 +9,11 @@ import type { Services } from './services.js';
 const INACTIVE: ContentInit = { active: false, styles: '', scripts: [], extended: [], observeDom: false, youtube: null, autoplay: false };
 const MAX_FEATURES = 4000;
 type SegmentCache = Map<string, { time: number; segments: SponsorSegment[] }>;
-const segmentCaches: { normal: SegmentCache; private: SegmentCache } = { normal: new Map(), private: new Map() };
+const segmentCaches: Record<BrowsingScope, SegmentCache> = { normal: new Map(), private: new Map(), onion: new Map() };
 
-/** Last private window closed: forget which videos were looked up there. */
-export function clearPrivateContentState(): void {
-  segmentCaches.private.clear();
+/** Last private or Onion window closed: forget which videos were looked up there. */
+export function clearScopedContentState(scope: Exclude<BrowsingScope, 'normal'>): void {
+  segmentCaches[scope].clear();
 }
 
 function cleanList(input: unknown): string[] {
@@ -51,7 +51,8 @@ export function installContentIpc(services: Services): void {
         isMainFrame && services.youtube.isYouTubeHost(pageHost)
           ? {
               fallbackSkip: active && settings.adblock.youtubeFallback && services.youtube.isPatchActive('fallback-skip'),
-              sponsorBlock: settings.sponsorblock.enabled && site.sponsorblock !== false,
+              // Lookups go out over the browser's own (direct) connection – never for an Onion window.
+              sponsorBlock: settings.sponsorblock.enabled && site.sponsorblock !== false && tab.window.scope !== 'onion',
               watch: active && services.youtube.isPatchActive('playback-watch'),
             }
           : null;
@@ -88,13 +89,15 @@ export function installContentIpc(services: Services): void {
     const tab = services.windows.tabByWebContentsId(event.sender.id);
     const frame = event.senderFrame;
     if (!tab || tab.kind !== 'web' || !frame || frame !== event.sender.mainFrame) return [];
+    // The lookup would leave over the direct connection and tie the video to this computer's address.
+    if (tab.window.scope === 'onion') return [];
     const host = hostnameOf(frame.url);
     if (!services.youtube.isYouTubeHost(host) || typeof videoId !== 'string' || !isValidVideoId(videoId)) return [];
     const settings = services.settings.get();
     if (!settings.sponsorblock.enabled || services.siteSettings.get(host).sponsorblock === false) return [];
     const categories = settings.sponsorblock.categories;
     if (categories.length === 0) return [];
-    const segmentCache = tab.window.isPrivate ? segmentCaches.private : segmentCaches.normal;
+    const segmentCache = segmentCaches[tab.window.scope];
     const cacheKey = `${videoId}|${categories.join(',')}`;
     const cached = segmentCache.get(cacheKey);
     if (cached && Date.now() - cached.time < 10 * 60_000) return cached.segments;

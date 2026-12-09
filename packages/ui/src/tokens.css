@@ -115,3 +115,23 @@
   --c-accent-soft: rgba(184, 156, 255, 0.2);
   --c-focus: #b89cff;
 }
+
+/* OpenNull Onion windows: a teal frame, unmistakable next to normal (grey) and private (violet) windows.
+   After the private block on purpose: Onion windows are private as well, and this block must win. */
+:root[data-onion='true'] {
+  --c-frame: #15302d;
+  --c-surface: #1c3c38;
+  --c-surface-raised: #234843;
+  --c-surface-sunken: #122925;
+  --c-hover: rgba(255, 255, 255, 0.1);
+  --c-active: rgba(255, 255, 255, 0.16);
+  --c-border: #2d5550;
+  --c-border-strong: #3f6f69;
+  --c-text: #effaf8;
+  --c-text-muted: #b6d6d1;
+  --c-text-faint: #86aaa4;
+  --c-accent: #5fd6c4;
+  --c-accent-text: #0b2622;
+  --c-accent-soft: rgba(95, 214, 196, 0.18);
+  --c-focus: #5fd6c4;
+}

@@ -594,32 +594,32 @@ async function runTests(): Promise<void> {
   await test('downloads: file saved, executable held for confirmation, traversal name neutralised', async () => {
     const tab = await openTab(site('/'));
     tab.webContents!.downloadURL(site('/file.bin'));
-    const done = await waitFor(() => services.downloads.list(false).find((d) => d.filename === 'report.bin' && d.status === 'completed'), 'download completes');
+    const done = await waitFor(() => services.downloads.list('normal').find((d) => d.filename === 'report.bin' && d.status === 'completed'), 'download completes');
     assert(done.path.startsWith(downloadDir) && existsSync(done.path), 'file is inside the download directory');
     equal(readFileSync(done.path).length, 4096, 'file size');
     if (process.platform === 'win32') assert(readFileSync(`${done.path}:Zone.Identifier`, 'utf8').includes('ZoneId=3'), 'Mark of the Web present');
 
     tab.webContents!.downloadURL(site('/file.bin'));
-    const second = await waitFor(() => services.downloads.list(false).find((d) => d.id !== done.id && d.url.endsWith('/file.bin') && d.status === 'completed'), 'second download');
+    const second = await waitFor(() => services.downloads.list('normal').find((d) => d.id !== done.id && d.url.endsWith('/file.bin') && d.status === 'completed'), 'second download');
     assert(second.path !== done.path && existsSync(done.path), 'existing file is not overwritten');
 
     tab.webContents!.downloadURL(site('/setup.exe'));
-    const exe = await waitFor(() => services.downloads.list(false).find((d) => d.filename === 'setup.exe' && d.receivedBytes === 2048), 'exe download transferred');
+    const exe = await waitFor(() => services.downloads.list('normal').find((d) => d.filename === 'setup.exe' && d.receivedBytes === 2048), 'exe download transferred');
     equal([exe.dangerous, exe.status], [true, 'awaiting-confirmation'], 'executable is held');
     assert(!existsSync(join(downloadDir, 'setup.exe')), 'no runnable file exists before confirmation');
     assert(existsSync(join(downloadDir, 'setup.exe.unconfirmed')), 'data is parked under a neutral name');
     services.downloads.action(exe.id, 'discard');
-    await waitFor(() => services.downloads.list(false).find((d) => d.id === exe.id)?.status === 'cancelled', 'discard cancels');
+    await waitFor(() => services.downloads.list('normal').find((d) => d.id === exe.id)?.status === 'cancelled', 'discard cancels');
     assert(!existsSync(join(downloadDir, 'setup.exe')) && !existsSync(join(downloadDir, 'setup.exe.unconfirmed')), 'discarded executable is gone');
 
     tab.webContents!.downloadURL(site('/setup.exe'));
-    const exe2 = await waitFor(() => services.downloads.list(false).find((d) => d.id !== exe.id && d.filename === 'setup.exe' && d.receivedBytes === 2048), 'second exe download');
+    const exe2 = await waitFor(() => services.downloads.list('normal').find((d) => d.id !== exe.id && d.filename === 'setup.exe' && d.receivedBytes === 2048), 'second exe download');
     services.downloads.action(exe2.id, 'keep');
-    await waitFor(() => services.downloads.list(false).find((d) => d.id === exe2.id)?.status === 'completed', 'keep completes');
+    await waitFor(() => services.downloads.list('normal').find((d) => d.id === exe2.id)?.status === 'completed', 'keep completes');
     assert(existsSync(join(downloadDir, 'setup.exe')) && !existsSync(join(downloadDir, 'setup.exe.unconfirmed')), 'confirmed executable has its real name');
 
     tab.webContents!.downloadURL(site('/traversal'));
-    const evil = await waitFor(() => services.downloads.list(false).find((d) => d.url.endsWith('/traversal') && d.status === 'completed'), 'traversal download');
+    const evil = await waitFor(() => services.downloads.list('normal').find((d) => d.url.endsWith('/traversal') && d.status === 'completed'), 'traversal download');
     assert(dirname(evil.path) === downloadDir && !/[\\/]/.test(evil.filename), `path stays inside directory (${evil.path})`);
     assert(!existsSync(join(profileDir, 'evil.txt')) && !existsSync(join(profileDir, '..', 'evil.txt')), 'nothing written outside');
     closeExtraTabs();

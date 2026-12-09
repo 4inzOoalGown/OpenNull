@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ApiArg, ApiMethod, ApiResult, BrowserBridge, BrowserEventName, BrowserEvents, Settings } from '@browser/shared';
+import type { ApiArg, ApiMethod, ApiResult, BrowserBridge, BrowserEventName, BrowserEvents, OnionStatus, Settings } from '@browser/shared';
 
 declare global {
   interface Window {
@@ -36,6 +36,16 @@ export function useQuery<M extends ApiMethod>(method: M, arg: ApiArg<M>, deps: u
   }, [method, ...deps]);
   useEffect(reload, [reload]);
   return { data, reload, error };
+}
+
+/** Live status of OpenNull Onion, as reported by the Tor process. */
+export function useOnionStatus(): OnionStatus | null {
+  const [status, setStatus] = useState<OnionStatus | null>(null);
+  useEffect(() => {
+    void call('onion.status', null).then(setStatus);
+  }, []);
+  useEvent('onion-status', setStatus);
+  return status;
 }
 
 export function useSettings(): [Settings | undefined, (patch: Parameters<typeof call<'settings.patch'>>[1]) => void] {

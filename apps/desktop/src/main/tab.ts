@@ -1,7 +1,7 @@
 import { WebContentsView, type WebContents, type WebPreferences } from 'electron';
 import {
-  BRANDING, GestureTracker, INTERNAL_PAGES, emptyCounts, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
-  type BlockCounts, type BlockedPopup, type ConnectionState, type GestureAction, type InterstitialInfo, type PageColors, type StatCategory, type TabState,
+  BRANDING, GestureTracker, INTERNAL_PAGES, emptyCounts, isOnionHost, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
+  type BlockCounts, type BlockedPopup, type BrowsingScope, type ConnectionState, type GestureAction, type InterstitialInfo, type PageColors, type StatCategory, type TabState,
 } from '@browser/shared';
 import { checkContentNavigation, decidePopup, isAllowedBrowserInitiated, isCertificateError, isHttpsFallbackError } from '@browser/security-engine';
 import type { BrowserWindowController } from './browser-window.js';
@@ -49,7 +49,7 @@ class FaviconCache {
     return this.entries.size;
   }
 }
-export const faviconCaches = { normal: new FaviconCache(), private: new FaviconCache() };
+export const faviconCaches: Record<BrowsingScope, FaviconCache> = { normal: new FaviconCache(), private: new FaviconCache(), onion: new FaviconCache() };
 
 export interface TabInit {
   url?: string;
@@ -101,6 +101,8 @@ export function webPreferencesFor(kind: 'web' | 'internal', services: Services, 
     nodeIntegrationInSubFrames: true,
     // Applies to tabs created after the setting changed.
     autoplayPolicy: services.settings.get().tabs.blockAutoplay ? 'document-user-activation-required' : 'no-user-gesture-required',
+    // Onion windows: scripts can be switched off (Tor Browser's "safest" level does the same).
+    javascript: window.isOnion ? services.settings.get().onion.javascript : true,
   };
 }
 
@@ -168,6 +170,9 @@ export class Tab {
       },
       get isPrivate() {
         return self.window.isPrivate;
+      },
+      get scope() {
+        return self.window.scope;
       },
       recordBlocked: (category) => this.recordBlocked(category),
       showInterstitial: (info, onProceed) => setImmediate(() => this.showInterstitial(info, onProceed)),
@@ -455,6 +460,8 @@ export class Tab {
     const current = this.interstitial;
     if (!current || !current.info.canProceed) return;
     current.onProceed?.();
+    // Onion: the action itself (open in an Onion window / connect and retry) decides what is loaded.
+    if (current.info.kind === 'onion-only' || current.info.kind === 'onion-offline') return;
     this.loadUrl(current.info.url, { traversal: true });
   }
 
@@ -509,7 +516,9 @@ export class Tab {
   private wireWebContents(wc: WebContents): void {
     const settings = () => this.services.settings.get();
     const policy = settings().privacy.webrtcPolicy;
-    wc.setWebRTCIPHandlingPolicy(policy === 'default' ? 'default' : policy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp');
+    // Onion windows: WebRTC may only use the proxy – which, being SOCKS, carries no WebRTC at all. No local or public address leaks.
+    if (this.window.isOnion) wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+    else wc.setWebRTCIPHandlingPolicy(policy === 'default' ? 'default' : policy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp');
 
     wc.setWindowOpenHandler((details) => this.onWindowOpen(details));
 
@@ -600,7 +609,7 @@ export class Tab {
       this.httpFallbackUrl = null;
       if (fallback && (isHttpsFallbackError(errorCode) || isCertificateError(errorCode))) {
         const httpHost = hostnameOf(fallback);
-        this.showInterstitial({ kind: 'http', url: fallback, host: httpHost, detail: errorDescription, canProceed: true }, () => this.services.pipeline.allowHttp(httpHost, this.window.isPrivate), validatedURL);
+        this.showInterstitial({ kind: 'http', url: fallback, host: httpHost, detail: errorDescription, canProceed: true }, () => this.services.pipeline.allowHttp(httpHost, this.window.scope), validatedURL);
         return;
       }
       if (isCertificateError(errorCode)) {
@@ -777,7 +786,7 @@ export class Tab {
 
   private async loadFavicon(iconUrl: string, pageUrl: string): Promise<void> {
     const session = this.window.session;
-    const data = await (this.window.isPrivate ? faviconCaches.private : faviconCaches.normal).get(iconUrl, async () => {
+    const data = await faviconCaches[this.window.scope].get(iconUrl, async () => {
       const response = await session.fetch(iconUrl, { credentials: 'omit' });
       const type = (response.headers.get('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
       if (!response.ok || !/^image\/(png|x-icon|vnd\.microsoft\.icon|jpeg|gif|webp|svg\+xml)$/.test(type)) return null;
@@ -798,6 +807,7 @@ export class Tab {
     const url = safeParseUrl(this.url);
     if (!url) return 'none';
     if (url.protocol === `${BRANDING.internalScheme}:`) return 'internal';
+    if ((url.protocol === 'http:' || url.protocol === 'https:') && isOnionHost(url.hostname)) return 'onion';
     if (url.protocol === 'https:') return 'secure';
     if (url.protocol === 'file:') return 'local';
     if (url.protocol === 'http:') return isLocalOrPrivateHost(url.hostname) ? 'local' : 'insecure';
