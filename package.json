@@ -1,7 +1,7 @@
 {
   "name": "opennull-monorepo",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0-dev.20261209",
   "license": "GPL-3.0-or-later",
   "description": "OpenNull - ad-free privacy browser (Chromium/Electron)",
   "workspaces": [
