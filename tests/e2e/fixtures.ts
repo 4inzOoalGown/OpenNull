@@ -336,9 +336,17 @@ export async function startFixtures(tmpDir: string, fixedPort = 0): Promise<Fixt
     lists,
     url: (host, path) => `http://${host}.localhost:${port}${path}`,
     wasRequested: (host, pathPrefix) => hits.some((h) => h.startsWith(`${host}${pathPrefix}`)),
+    // The browser is still running when a test ends and may hold connections open (keep-alive,
+    // speculative connects). close() alone would wait for them – up to the server's own timeouts.
     close: async () => {
-      await new Promise((resolve) => server.close(resolve));
-      if (httpsServer) await new Promise((resolve) => httpsServer!.close(resolve));
+      const closing = new Promise((resolve) => server.close(resolve));
+      server.closeAllConnections();
+      await closing;
+      if (httpsServer) {
+        const closingHttps = new Promise((resolve) => httpsServer!.close(resolve));
+        httpsServer.closeAllConnections();
+        await closingHttps;
+      }
     },
   };
 }
