@@ -1,5 +1,5 @@
 import { useState, type DragEvent } from 'react';
-import { internalUrl, type TabGroup, type TabState, type WindowState } from '@browser/shared';
+import { internalUrl, proxyServerLabel, type TabGroup, type TabState, type WindowState } from '@browser/shared';
 import { call, useOnionStatus, useSettings } from '../api.js';
 import { Icon } from '../icons.js';
 import { useT } from '../i18n.js';
@@ -109,11 +109,25 @@ export function TabStrip({ state, onEditGroup }: { state: WindowState; onEditGro
           {t('tab.private')}
         </span>
       )}
+      {!state.onion && <ProxyChip />}
       {state.tabs.map(renderTab)}
       <button className="icon-btn newtab-btn" aria-label={t('tab.new')} title={`${t('tab.new')} (Ctrl+T)`} onClick={() => void call('tabs.create', {})}>
         <Icon name="plus" />
       </button>
     </div>
+  );
+}
+
+/** Normal and private windows while the user's proxy is on: a reminder, and a click opens its settings. */
+function ProxyChip() {
+  const t = useT();
+  const [settings] = useSettings();
+  if (!settings?.proxy.enabled) return null;
+  return (
+    <button className="private-chip proxy-chip" title={t('proxy.chip.title', { server: proxyServerLabel(settings.proxy) })} onClick={() => void call('tabs.create', { url: internalUrl('settings', { section: 'proxy' }) })}>
+      <Icon name="globe" size={13} />
+      {t('proxy.chip')}
+    </button>
   );
 }
 

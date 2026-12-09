@@ -1,6 +1,6 @@
 import { WebContentsView, type WebContents, type WebPreferences } from 'electron';
 import {
-  BRANDING, GestureTracker, INTERNAL_PAGES, emptyCounts, isOnionHost, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, matchShortcut, resolveAddressInput, resolveSearchEngine, safeParseUrl,
+  BRANDING, GestureTracker, INTERNAL_PAGES, emptyCounts, isOnionHost, hostnameOf, internalUrl, isHttpUrl, isInternalUrl, isLocalOrPrivateHost, isProxyError, matchShortcut, proxyRulesFor, proxyServerLabel, resolveAddressInput, resolveSearchEngine, safeParseUrl,
   type BlockCounts, type BlockedPopup, type BrowsingScope, type ConnectionState, type CookieBannerResult, type GestureAction, type InterstitialInfo, type PageColors, type StatCategory, type TabState,
 } from '@browser/shared';
 import { checkContentNavigation, decidePopup, isAllowedBrowserInitiated, isCertificateError, isHttpsFallbackError } from '@browser/security-engine';
@@ -8,6 +8,7 @@ import type { BrowserWindowController } from './browser-window.js';
 import { menuText, showPageContextMenu } from './menus.js';
 import { PageDarkMode } from './page-dark-mode.js';
 import { PATHS } from './paths.js';
+import { webRtcPolicyFor } from './proxy.js';
 import type { PageContext } from './request-pipeline.js';
 import type { Services } from './services.js';
 
@@ -534,10 +535,9 @@ export class Tab {
 
   private wireWebContents(wc: WebContents): void {
     const settings = () => this.services.settings.get();
-    const policy = settings().privacy.webrtcPolicy;
     // Onion windows: WebRTC may only use the proxy – which, being SOCKS, carries no WebRTC at all. No local or public address leaks.
-    if (this.window.isOnion) wc.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
-    else wc.setWebRTCIPHandlingPolicy(policy === 'default' ? 'default' : policy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp');
+    // Other windows: the user's choice, or "proxy only" while the user's proxy is on.
+    wc.setWebRTCIPHandlingPolicy(this.window.isOnion ? 'disable_non_proxied_udp' : webRtcPolicyFor(settings()));
 
     wc.setWindowOpenHandler((details) => this.onWindowOpen(details));
 
@@ -627,6 +627,13 @@ export class Tab {
       const host = hostnameOf(validatedURL);
       const fallback = this.httpFallbackUrl;
       this.httpFallbackUrl = null;
+      // The user's proxy failed: say so, and that the page was not loaded directly instead.
+      // Checked first: a failed HTTPS-first attempt through a dead proxy is a proxy problem, not a missing HTTPS.
+      const proxy = this.services.settings.get().proxy;
+      if (!this.window.isOnion && isProxyError(errorCode) && proxyRulesFor(proxy)) {
+        this.showInterstitial({ kind: 'proxy', url: validatedURL, host: proxyServerLabel(proxy), detail: `${errorDescription} (${errorCode})`, canProceed: true }, null);
+        return;
+      }
       if (fallback && (isHttpsFallbackError(errorCode) || isCertificateError(errorCode))) {
         const httpHost = hostnameOf(fallback);
         this.showInterstitial({ kind: 'http', url: fallback, host: httpHost, detail: errorDescription, canProceed: true }, () => this.services.pipeline.allowHttp(httpHost, this.window.scope), validatedURL);

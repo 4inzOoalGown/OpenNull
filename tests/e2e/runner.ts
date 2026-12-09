@@ -760,7 +760,7 @@ async function runTests(): Promise<void> {
     const settingsTab = window.tabs.find((t) => t.url.startsWith(internalUrl('settings')))!;
     window.activateTab(settingsTab);
     const sections = await js<number>(settingsTab, `document.querySelectorAll('.nav-item').length`);
-    equal(sections, 18, 'settings sections');
+    equal(sections, 19, 'settings sections');
     for (let i = 0; i < sections; i++) {
       await js(settingsTab, `document.querySelectorAll('.nav-item')[${i}].click()`);
       await sleep(120);

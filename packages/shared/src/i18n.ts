@@ -23,6 +23,7 @@ export const MENU_STRINGS = {
   'interstitial.title.certificate': ['Unsichere Verbindung – {host}', 'Connection not secure – {host}'],
   'interstitial.title.http': ['Keine sichere Verbindung möglich – {host}', 'No secure connection available – {host}'],
   'interstitial.title.network': ['Seite nicht erreichbar – {host}', 'Site cannot be reached – {host}'],
+  'interstitial.title.proxy': ['Proxy nicht erreichbar – {host}', 'Proxy cannot be reached – {host}'],
   'interstitial.title.crash': ['Seite abgestürzt – {host}', 'Page crashed – {host}'],
   'interstitial.title.blocked-ad-redirect': ['Werbe-Weiterleitung blockiert – {host}', 'Ad redirect blocked – {host}'],
   'interstitial.title.onion-only': ['Onion-Adresse – {host}', 'Onion address – {host}'],

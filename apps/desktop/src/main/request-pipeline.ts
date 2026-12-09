@@ -48,6 +48,8 @@ export class RequestPipeline {
   private matchMicrosTotal = 0;
   /** Requests that had to wait for the first filter engine (diagnostics, tests). */
   heldRequests = 0;
+  /** Requests that waited for a new proxy configuration (diagnostics, tests). */
+  heldForProxy = 0;
 
   constructor(private readonly services: Services, private readonly lookupContext: (webContentsId: number | undefined) => PageContext | null) {}
 
@@ -74,13 +76,25 @@ export class RequestPipeline {
           callback({});
         }
       };
+      const network = /^(?:https?|wss?):/i.test(details.url);
       // No filter engine yet (no shipped baseline and nothing compiled so far): hold the
       // request instead of letting it through unfiltered. Only web requests are held.
-      if (this.services.adblock.mustWait() && /^(?:https?|wss?):/i.test(details.url)) {
-        this.heldRequests += 1;
-        void this.services.adblock.whenReady().then(decide);
+      const filtered = () => {
+        if (this.services.adblock.mustWait() && network) {
+          this.heldRequests += 1;
+          void this.services.adblock.whenReady().then(decide);
+        } else {
+          decide();
+        }
+      };
+      // The user's proxy (not in Onion sessions): a request waits until the session runs with the
+      // current proxy configuration, and is refused if that could not be applied – never sent directly instead.
+      const proxyWait = scope !== 'onion' && network ? this.services.proxy.whenApplied(session) : null;
+      if (proxyWait) {
+        this.heldForProxy += 1;
+        void proxyWait.then(() => (this.services.proxy.isApplied(session) ? filtered() : callback({ cancel: true })));
       } else {
-        decide();
+        filtered();
       }
     });
     session.webRequest.onBeforeSendHeaders({ urls: ['<all_urls>'] }, (details, callback) => {

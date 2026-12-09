@@ -4,7 +4,7 @@ import { call, useQuery, useSettings } from '../api.js';
 import { Card, Section, Setting, ToggleSetting } from '../components.js';
 import { Icon, type IconName } from '../icons.js';
 import { useT } from '../i18n.js';
-import { Appearance, Downloads, General, Privacy, Search, Security, Startup, Tabs, type SectionProps } from './SettingsBasic.js';
+import { Appearance, Downloads, General, Privacy, Proxy, Search, Security, Startup, Tabs, type SectionProps } from './SettingsBasic.js';
 import { Adblock, Cookies, Exceptions, Lists, Permissions } from './SettingsProtection.js';
 
 const SECTIONS: { id: string; icon: IconName }[] = [
@@ -15,6 +15,7 @@ const SECTIONS: { id: string; icon: IconName }[] = [
   { id: 'tabs', icon: 'window' },
   { id: 'downloads', icon: 'download' },
   { id: 'privacy', icon: 'eyeOff' },
+  { id: 'proxy', icon: 'globe' },
   { id: 'adblock', icon: 'shieldCheck' },
   { id: 'lists', icon: 'file' },
   { id: 'exceptions', icon: 'shieldOff' },
@@ -181,6 +182,7 @@ const RENDERERS: Record<string, (props: SectionProps) => ReactNode> = {
   tabs: Tabs,
   downloads: Downloads,
   privacy: Privacy,
+  proxy: Proxy,
   adblock: Adblock,
   lists: Lists,
   exceptions: Exceptions,

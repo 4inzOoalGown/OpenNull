@@ -10,3 +10,4 @@ export * from './bookmarks-html.js';
 export * from './appearance.js';
 export * from './gestures.js';
 export * from './onion.js';
+export * from './proxy.js';

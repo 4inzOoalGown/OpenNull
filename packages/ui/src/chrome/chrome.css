@@ -81,7 +81,7 @@ html, body { background: transparent; overflow: hidden; }
 .color-dot.selected { border-color: var(--c-text); }
 
 /* ---- OpenNull Onion */
-.onion-chip { border: 0; font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
+.onion-chip, .proxy-chip { border: 0; font: inherit; font-size: var(--text-xs); font-weight: 600; cursor: pointer; }
 .onion-chip.failed, .onion-chip.off { background: var(--c-warning-soft); color: #ffd28a; }
 .onion-chip-strict { margin-left: 2px; padding: 0 5px; border-radius: 999px; border: 1px solid currentColor; font-size: 10px; font-weight: 600; opacity: 0.85; }
 .onion-bar { background: var(--c-surface-sunken); color: var(--c-text); }

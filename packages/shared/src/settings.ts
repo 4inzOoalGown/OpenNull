@@ -1,5 +1,6 @@
 import { DEFAULT_ACCENT, isValidAccent } from './appearance.js';
 import { BUILTIN_SEARCH_ENGINES, isValidSearchTemplate, type SearchEngine } from './search-engines.js';
+import { PROXY_TYPES, isValidProxyHost, normalizeProxyExceptions, normalizeProxyHost, type ProxyType } from './proxy.js';
 
 export type ProtectionLevel = 'standard' | 'strict' | 'custom';
 export type ThemeMode = 'system' | 'light' | 'dark';
@@ -64,6 +65,13 @@ export interface Settings {
    * only" – no cookies in either direction, no JavaScript and with that no web storage.
    */
   onion: { javascript: boolean; letterboxing: boolean; strict: boolean };
+  /**
+   * Proxy for web pages in normal and private windows: every request of a page goes to this server,
+   * never directly (no fallback when it is down). Onion windows always use Tor; the browser's own
+   * requests (filter lists, update check, search suggestions) do not use it. `enabled` needs a valid
+   * host. `exceptions`: hosts loaded directly, each with its subdomains.
+   */
+  proxy: { enabled: boolean; type: ProxyType; host: string; port: number; exceptions: string[] };
   /** Hold the right mouse button and draw (see GESTURES). */
   mouse: { gestures: boolean };
   performance: { hardwareAcceleration: boolean };
@@ -113,6 +121,7 @@ export const DEFAULT_SETTINGS: Settings = {
   security: { httpsFirst: true, blockDangerousSites: true, lookalikeWarning: true },
   permissions: { blockNotificationRequests: false },
   onion: { javascript: true, letterboxing: true, strict: false },
+  proxy: { enabled: false, type: 'socks5', host: '', port: 1080, exceptions: [] },
   mouse: { gestures: true },
   performance: { hardwareAcceleration: true },
   advanced: { filterLogging: false },
@@ -131,6 +140,9 @@ const CONSTRAINTS: Record<string, Constraint> = {
   'adblock.level': { enum: ['standard', 'strict', 'custom'] },
   'adblock.updateIntervalHours': { min: 1, max: 720 },
   'adblock.customRules': { maxLength: 500_000 },
+  'proxy.type': { enum: PROXY_TYPES },
+  'proxy.host': { valid: (value) => value === '' || isValidProxyHost(value), maxLength: 253 },
+  'proxy.port': { min: 1, max: 65535 },
 };
 
 function sanitizeLeaf(path: string, fallback: unknown, input: unknown): unknown {
@@ -216,10 +228,14 @@ export function sanitizeSettings(input: unknown): Settings {
       else if (path === 'adblock.enabledLists') result[section]![key] = sanitizeStringList(value) ?? fallback;
       else if (path === 'sponsorblock.categories') result[section]![key] = sanitizeStringList(value, SPONSORBLOCK_CATEGORIES) ?? fallback;
       else if (path === 'youtube.disabledPatches') result[section]![key] = (sanitizeStringList(value, undefined, 50) ?? []).filter((id) => /^[a-z][a-z-]{1,40}$/.test(id)).sort();
+      else if (path === 'proxy.exceptions') result[section]![key] = normalizeProxyExceptions(Array.isArray(value) ? value : []);
       else result[section]![key] = sanitizeLeaf(path, fallback, value);
     }
   }
   const settings = result as unknown as Settings;
+  settings.proxy.host = normalizeProxyHost(settings.proxy.host);
+  // Switched on without a server would mean "no proxy" – the opposite of what was asked for.
+  if (!settings.proxy.host) settings.proxy.enabled = false;
   const engines = [...BUILTIN_SEARCH_ENGINES, ...settings.search.customEngines];
   if (!engines.some((e) => e.id === settings.search.defaultEngine)) settings.search.defaultEngine = DEFAULT_SETTINGS.search.defaultEngine;
   return settings;

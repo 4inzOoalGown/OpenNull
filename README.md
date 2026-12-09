@@ -63,9 +63,9 @@ Geprüft am 9. Dezember 2026 auf Windows 11 x64 (Electron 45.6.1):
 | Prüfung | Ergebnis |
 | --- | --- |
 | `npm run typecheck` | ohne Fehler |
-| `npm test` (Unit-, Integrations- und Sicherheitstests) | 215 von 215 bestanden |
+| `npm test` (Unit-, Integrations- und Sicherheitstests) | 228 von 228 bestanden |
 | `npm run build` | erfolgreich |
-| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien) | 98 von 98 bestanden |
+| `npm run test:e2e` (Electron, lokale Testseiten, inkl. Erststart- und Neustart-Szenarien, Onion und Proxy) | 109 von 109 bestanden |
 | Paketierung (`npm run dist`), signierte Pakete, Updates | nicht geprüft / nicht vorhanden |
 
 Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG_REPORT.md](docs/BUG_REPORT.md)):
@@ -107,6 +107,11 @@ Wichtigste Unterschiede zu 0.1.0 (Einzelheiten mit Ursache und Test in [docs/BUG
   geschah, und erlaubt eine Ausnahme pro Webseite.
 - **Onion-Fenster «Strikt: nur anzeigen»:** keine Cookies (weder gesendet noch gespeichert), kein JavaScript, kein
   Webspeicher. Einschalten löscht die bisherigen Onion-Daten und baut offene Onion-Seiten sofort ohne Skripte neu auf.
+- **Proxy für alle Webseiten** (Einstellungen › Proxy): SOCKS5-, HTTP- oder HTTPS-Proxy, zum Beispiel der eines
+  VPN-Anbieters, für normale und private Fenster; Webseiten sehen dann Adresse und Land des Proxys. Ist der Proxy nicht
+  erreichbar, lädt keine Seite – es gibt keinen stillen Rückfall auf eine direkte Verbindung. Ausnahmen pro Adresse,
+  Anmeldung bei HTTP-Proxys über die Abfrage der Werkzeugleiste, Hinweis «Proxy» in der Tab-Leiste. Onion-Fenster
+  laden weiter nur über Tor; Anfragen des Browsers selbst (Filterlisten, Update-Prüfung, Suchvorschläge) gehen direkt.
 
 ## Installation
 

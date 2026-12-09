@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { ACCENT_PRESET_IDS, ACCENT_PRESETS, GESTURES, type SearchEngine, type Settings, type SettingsPatch } from '@browser/shared';
+import { useEffect, useState } from 'react';
+import { ACCENT_PRESET_IDS, ACCENT_PRESETS, GESTURES, PROXY_TYPES, parseProxyAddress, parseProxyExceptions, proxyServerLabel, type SearchEngine, type Settings, type SettingsPatch } from '@browser/shared';
 import { call, useQuery } from '../api.js';
 import { Card, Section, SelectSetting, Setting, TextSetting, ToggleSetting } from '../components.js';
 import { Icon } from '../icons.js';
@@ -248,6 +248,112 @@ export function Security({ s, patch, t }: SectionProps) {
         />
       </Card>
       <div className="notice">{t('set.security.note')}</div>
+    </>
+  );
+}
+
+export function Proxy({ s, patch, t }: SectionProps) {
+  const proxy = s.proxy;
+  const [host, setHost] = useState(proxy.host);
+  const [port, setPort] = useState(String(proxy.port));
+  const [exceptions, setExceptions] = useState(proxy.exceptions.join('\n'));
+  const [error, setError] = useState('');
+  useEffect(() => setHost(proxy.host), [proxy.host]);
+  useEffect(() => setPort(String(proxy.port)), [proxy.port]);
+  useEffect(() => setExceptions(proxy.exceptions.join('\n')), [proxy.exceptions.join('\n')]);
+
+  const commitHost = () => {
+    const text = host.trim();
+    if (text === proxy.host) return setError('');
+    if (text === '') {
+      setError('');
+      return patch({ proxy: { host: '', enabled: false } });
+    }
+    // Also takes what VPN providers show: "socks5://10.64.0.1:1080".
+    const parsed = parseProxyAddress(text);
+    if (!parsed) return setError(t('proxy.hostInvalid'));
+    setError('');
+    patch({ proxy: { host: parsed.host, ...(parsed.type ? { type: parsed.type } : {}), ...(parsed.port ? { port: parsed.port } : {}) } });
+  };
+  const commitPort = () => {
+    const value = Number(port);
+    if (!Number.isInteger(value) || value < 1 || value > 65535) {
+      setError(t('proxy.portInvalid'));
+      setPort(String(proxy.port));
+      return;
+    }
+    setError('');
+    if (value !== proxy.port) patch({ proxy: { port: value } });
+  };
+  const commitExceptions = () => {
+    const list = parseProxyExceptions(exceptions);
+    setExceptions(list.join('\n'));
+    if (list.join('\n') !== proxy.exceptions.join('\n')) patch({ proxy: { exceptions: list } });
+  };
+
+  return (
+    <>
+      <div className="notice">{t('proxy.intro')}</div>
+      <Card>
+        <ToggleSetting
+          label={t('proxy.enabled')}
+          desc={proxy.host ? t('proxy.enabled.desc') : t('proxy.enabled.needsHost')}
+          checked={proxy.enabled}
+          disabled={!proxy.host}
+          onChange={(enabled) => patch({ proxy: { enabled } })}
+        />
+        <SelectSetting
+          label={t('proxy.type')}
+          desc={t('proxy.type.desc')}
+          value={proxy.type}
+          onChange={(type) => patch({ proxy: { type } })}
+          options={PROXY_TYPES.map((value) => ({ value, label: t(`proxy.type.${value}`) }))}
+        />
+        <Setting label={t('proxy.host')} desc={t('proxy.host.desc')}>
+          <input
+            className="input"
+            style={{ width: 260 }}
+            value={host}
+            placeholder="socks5://10.64.0.1:1080"
+            spellCheck={false}
+            aria-invalid={error === t('proxy.hostInvalid')}
+            onChange={(e) => setHost(e.target.value)}
+            onBlur={commitHost}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </Setting>
+        <Setting label={t('proxy.port')}>
+          <input
+            className="input"
+            style={{ width: 100 }}
+            inputMode="numeric"
+            value={port}
+            spellCheck={false}
+            onChange={(e) => setPort(e.target.value.replace(/[^\d]/g, '').slice(0, 5))}
+            onBlur={commitPort}
+            onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+          />
+        </Setting>
+        {error && <div className="list-row" role="alert" style={{ color: 'var(--c-danger)' }}>{error}</div>}
+        <div className="list-row muted small selectable">
+          {proxy.enabled ? t('proxy.status.on', { server: proxyServerLabel(proxy) }) : t('proxy.status.off')}
+        </div>
+      </Card>
+      <Section title={t('proxy.exceptions')} hint={t('proxy.exceptions.desc')}>
+        <Card>
+          <textarea
+            className="input"
+            style={{ width: '100%', minHeight: 90, resize: 'vertical' }}
+            value={exceptions}
+            placeholder={'example.com\n192.168.1.1'}
+            spellCheck={false}
+            aria-label={t('proxy.exceptions')}
+            onChange={(e) => setExceptions(e.target.value)}
+            onBlur={commitExceptions}
+          />
+        </Card>
+      </Section>
+      <div className="notice warn">{t('proxy.limits')}</div>
     </>
   );
 }

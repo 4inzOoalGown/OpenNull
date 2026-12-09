@@ -12,7 +12,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FILTER_CATALOG, type FetchText } from '@browser/filter-manager';
-import { internalUrl } from '@browser/shared';
+import { applySettingsPatch, internalUrl } from '@browser/shared';
 import { prepareApp, startBrowser } from '../../apps/desktop/src/main/bootstrap.js';
 import type { TorLaunch } from '../../apps/desktop/src/main/onion/onion-service.js';
 import type { BrowserWindowController } from '../../apps/desktop/src/main/browser-window.js';
@@ -291,6 +291,24 @@ async function connectedTests(): Promise<void> {
     // The page's probes: loopback, *.localhost and a literal IP all went to the proxy (and were refused there).
     await waitFor(() => socksSince(since).some((e) => e.host === '127.0.0.1') && socksSince(since).some((e) => e.host === 'leak.localhost'), 'probes reached the proxy');
     equal(leakHits(), [], 'no probe reached the test server directly');
+  });
+
+  await test('user proxy: does not apply to Onion windows – they keep loading through Tor while the proxy points nowhere', async () => {
+    const before = services.settings.get();
+    services.updateSettings(applySettingsPatch(before, { proxy: { enabled: true, type: 'socks5', host: '127.0.0.1', port: 9 } }));
+    try {
+      await sleep(150);
+      const since = mark();
+      tab.loadUrl('http://site.tortest/?proxy-on');
+      await settle(tab);
+      equal(tab.interstitial?.info.kind ?? null, null, 'no error page');
+      equal(await js<string>(tab, `document.getElementById('h').textContent`), 'hello through the stand-in Tor', 'page from the closed test world');
+      // The test world exists only behind the stand-in Tor (an open Tor connection may be reused, so no new SOCKS entry is required).
+      assert(logSince(since).some((e) => e.type === 'http' && e.host === 'site.tortest'), 'request reached the world behind Tor');
+      equal(tab.webContents!.getWebRTCIPHandlingPolicy(), 'disable_non_proxied_udp', 'WebRTC policy unchanged');
+    } finally {
+      services.updateSettings(applySettingsPatch(services.settings.get(), { proxy: { enabled: false } }));
+    }
   });
 
   await test('.onion: loads in the Onion window; in a normal window it is stopped without any request and offered in an Onion window', async () => {

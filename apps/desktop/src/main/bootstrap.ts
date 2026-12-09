@@ -13,6 +13,7 @@ import { installApiIpc } from './ipc.js';
 import { OnionService, bundledTor, type OnionOptions } from './onion/onion-service.js';
 import { PATHS } from './paths.js';
 import { PermissionService } from './permissions.js';
+import { ProxyService, webRtcPolicyFor, type ProxyOptions } from './proxy.js';
 import { registerInternalScheme } from './protocol.js';
 import { RequestPipeline } from './request-pipeline.js';
 import type { Services } from './services.js';
@@ -44,6 +45,8 @@ export interface StartOptions {
   youtubeTesting?: { hosts: string[]; rewrite: (rule: string) => string };
   /** OpenNull Onion: stand-in Tor and check address (tests). */
   onion?: OnionOptions;
+  /** Proxy for web pages (tests). */
+  proxy?: ProxyOptions;
 }
 
 function urlsFromArgv(argv: string[]): string[] {
@@ -119,8 +122,10 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
     }
     if (previous.onion.letterboxing !== saved.onion.letterboxing) for (const window of services.windows.windows) if (window.isOnion) window.relayout();
     if (previous.appearance.forceDarkPages !== saved.appearance.forceDarkPages) services.windows.refreshPageColors();
-    if (previous.privacy.webrtcPolicy !== saved.privacy.webrtcPolicy) {
-      const policy = saved.privacy.webrtcPolicy === 'default' ? 'default' : saved.privacy.webrtcPolicy === 'public-only' ? 'default_public_interface_only' : 'disable_non_proxied_udp';
+    const proxyChanged = JSON.stringify(previous.proxy) !== JSON.stringify(saved.proxy);
+    if (proxyChanged) services.proxy.applyAll();
+    if (webRtcPolicyFor(previous) !== webRtcPolicyFor(saved)) {
+      const policy = webRtcPolicyFor(saved);
       // Onion windows keep their own, strictest policy.
       for (const window of services.windows.windows) if (!window.isOnion) for (const tab of window.tabs) if (tab.kind === 'web') tab.webContents?.setWebRTCIPHandlingPolicy(policy);
     }
@@ -135,6 +140,8 @@ export async function startBrowser(options: StartOptions = {}): Promise<Services
   services.youtube = new YouTubeService(services, options.youtubeTesting ?? null);
   services.downloads = new DownloadService(services);
   services.onion = new OnionService(services, options.onion, () => bundledTor(PATHS.torDir));
+  // Before the sessions: the normal session gets its proxy configuration when it is created.
+  services.proxy = new ProxyService(services, options.proxy);
   services.sessions = new WebSessions(services);
   services.sessions.onionHooks = { configure: (target) => services.onion.configureSession(target), gate: (target, details) => services.onion.gate(target, details) };
 

@@ -75,6 +75,8 @@ export const CHROME_STRINGS: Dictionary = {
   'shield.params': ['Tracking-Parameter entfernen', 'Remove tracking parameters'],
   'shield.sponsorblock': ['SponsorBlock', 'SponsorBlock'],
   'shield.cookieBanners': ['Cookie-Banner ablehnen', 'Reject cookie banners'],
+  'proxy.chip': ['Proxy', 'Proxy'],
+  'proxy.chip.title': ['Webseiten laden über {server}. Klicken öffnet die Proxy-Einstellungen.', 'Web pages load through {server}. Click to open the proxy settings.'],
   'shield.cookie.found': ['Cookie-Dialog erkannt ({cmp})', 'Cookie dialog detected ({cmp})'],
   'shield.cookie.rejected': ['Cookie-Dialog abgelehnt ({cmp})', 'Cookie dialog rejected ({cmp})'],
   'shield.cookie.hidden': ['Cookie-Dialog ausgeblendet, nichts eingewilligt ({cmp})', 'Cookie dialog hidden, nothing consented to ({cmp})'],

@@ -48,6 +48,7 @@ const SUITES = [
   restart('downloads'),
   restart('downloads-crash', true),
   { id: 'onion', steps: [{ script: 'onion.cjs', env: {}, results: 'results-onion.json' }] },
+  { id: 'proxy', steps: [{ script: 'proxy.cjs', env: {}, results: 'results-proxy.json' }] },
   {
     id: 'onion-crash',
     shared: true,

@@ -73,6 +73,8 @@ export class WebSessions {
       hooks.configure(target);
       this.services.pipeline.install(target, scope, (details) => hooks.gate(target, details));
     } else {
+      // Before the first request: requests wait until the session's proxy configuration is confirmed.
+      this.services.proxy.configure(target);
       this.services.pipeline.install(target, scope);
     }
     this.services.permissions.install(target, scope);
@@ -146,6 +148,7 @@ export class WebSessions {
     this.services.pipeline.clearScope(scope);
     clearScopedContentState(scope);
     if (!old) return;
+    this.services.proxy.forget(old);
     try {
       await old.clearStorageData();
       await old.clearCache();

@@ -347,7 +347,7 @@ export interface SiteDataEntry {
 }
 
 export interface InterstitialInfo {
-  kind: 'dangerous' | 'http' | 'certificate' | 'network' | 'crash' | 'blocked-ad-redirect' | 'lookalike' | 'onion-only' | 'onion-offline';
+  kind: 'dangerous' | 'http' | 'certificate' | 'network' | 'proxy' | 'crash' | 'blocked-ad-redirect' | 'lookalike' | 'onion-only' | 'onion-offline';
   url: string;
   host: string;
   detail: string;

@@ -2,6 +2,12 @@
 
 Das Format folgt [Keep a Changelog](https://keepachangelog.com/de/1.1.0/), die Versionen folgen SemVer.
 
+## [0.2.0-dev.20261209.1] – 2026-12-09
+
+### Hinzugefügt
+
+- Proxy für alle Webseiten (Einstellungen › Proxy): SOCKS5, HTTP oder HTTPS, für normale und private Fenster, mit Ausnahmen pro Adresse. Ist der Proxy nicht erreichbar, lädt keine Seite und eine eigene Fehlerseite sagt warum; es gibt keine direkte Verbindung als Ersatz. Solange er aktiv ist, darf WebRTC nur über den Proxy laufen, und die Tab-Leiste zeigt «Proxy». Onion-Fenster bleiben bei Tor.
+
 ## [0.2.0-dev.20261209] – 2026-12-09
 
 Entwicklungsstand auf dem Weg zu 0.2.0 (Vorabversion, unsigniert). Noch offen für 0.2.0: Sicherheitsbewertung, Signierung.
